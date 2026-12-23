@@ -1,0 +1,86 @@
+# Design
+
+## Goal
+
+Run an existing Kettle transformation, unchanged, on Databricks serverless and on Apache Flink, in batch and in
+streaming mode, and say before the run what will and will not work.
+
+## Decisions
+
+### 1. Compile to a plan, then to SQL
+
+`.ktr` becomes a `Plan`: nodes, edges with named ports, typed schemas, and a small expression language (`Expr`).
+Backends only see the plan. The plan has a versioned JSON form so other tools can read it.
+
+### 2. SQL is the first target, not a Spark application
+
+Databricks serverless compute does not run your own jars or arbitrary JVM code on executors. A Spark application that
+embeds Kettle step classes, which is the usual design, cannot run there. SQL can.
+
+| | Spark app with Kettle steps | Generated SQL |
+|---|---|---|
+| Serverless Databricks | no | yes, through the SQL Statement Execution API |
+| Classic clusters | yes | yes |
+| Flink | needs a second runtime | Flink SQL for the relational part |
+| Arbitrary Kettle steps | yes | only steps that have a SQL form |
+
+The last row is the price. Unsupported steps are reported by name. A later phase can add an opt-in path that runs
+Kettle step code on classic compute for those steps, and the plan already has room for a node class that says so.
+
+### 3. One statement per sink, each self-contained
+
+A SQL warehouse statement does not see temporary views from another statement. Each sink therefore becomes one
+`INSERT OVERWRITE DIRECTORY ... WITH <ctes> SELECT ...` that contains everything it needs. A node that feeds two sinks
+is computed twice. That is simple and correct. Staging into a Delta table is the planned optimization.
+
+### 4. Kettle semantics are part of the plan contract
+
+Where Kettle and SQL disagree, the plan follows Kettle (see `Expr` Javadoc), and backends must lower it exactly:
+
+- Comparisons are two-valued. NULL is the smallest value and equals NULL.
+- Arithmetic returns the type of the left operand. Integer division truncates.
+- Empty CSV cells are NULL for every type.
+- A boolean text value is true for `Y`, `YES`, `TRUE`, `1` (any case), false for any other non-empty text.
+- Text output uses `yyyy/MM/dd HH:mm:ss.SSS` for dates and `Y` / `N` for booleans.
+
+Each rule has a test that runs on a local Spark.
+
+### 5. Order is tracked, not assumed
+
+A `WITH` clause does not keep row order, and the optimizer may drop an `ORDER BY` inside it. The lowering tracks which
+sort keys still hold after each node and applies `ORDER BY` in the sink statement. If a later step breaks the order,
+`ktra` warns.
+
+### 6. Never guess
+
+The compiler returns an error, with the step name, for anything it cannot reproduce: unsupported step types, steps
+that send rows to several steps in "distribute" mode, several incoming hops, unsupported options (append, split,
+compression, collation sort, a decimal symbol other than `.`, and so on).
+
+### 7. Security
+
+- Credentials are references (`env:`, `file:`). A value given where a reference is expected is refused, and its text
+  is not repeated in the message.
+- A credential is wrapped in `Secret`, whose `toString` is redacted. The `Authorization` header is never logged.
+- The workspace URL must be `https`, with no user info, path or query.
+- `.ktr` XML is parsed with DOCTYPE and external entities disabled.
+
+## Flink (next)
+
+The plan already separates the relational part from the sinks. A Flink backend lowers it to Flink SQL.
+
+Batch: bounded sources and the batch runtime mode. Flink's CSV format has no header-skip option, so files with a header
+need a workaround or a different connector. This is checked before the backend is written.
+
+Streaming: needs a rule for every step on unbounded input. Row-wise steps stream. Group By and Merge Join need a
+window or state time-to-live. Sort is batch-only. These rules go into the plan before any streaming backend, so that
+`ktra check` can say "this step cannot stream" up front. Delivery guarantees (at-least-once, exactly-once) depend on the
+source and sink and are shown in the same report.
+
+## Open questions
+
+- Does the real Kettle engine agree with every rule in section 4? The Kettle source was read to derive them. A run
+  of Kettle on the examples is the check, and the expected files should then come from it.
+- Merge Join with NULL keys. Kettle's merge compares keys with its own NULL rule. SQL join does not match NULL
+  keys. Not yet verified.
+- How much of a transformation must be SQL-expressible before an opt-in classic-compute path is worth building.

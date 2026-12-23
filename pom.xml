@@ -24,6 +24,8 @@
     <module>ktra-compiler</module>
     <module>ktra-spark</module>
     <module>ktra-parity</module>
+    <module>ktra-databricks</module>
+    <module>ktra-cli</module>
     
     
     
@@ -62,6 +64,11 @@
       <dependency>
         <groupId>io.github.rmansoor.ktra</groupId>
         <artifactId>ktra-spark</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.rmansoor.ktra</groupId>
+        <artifactId>ktra-databricks</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

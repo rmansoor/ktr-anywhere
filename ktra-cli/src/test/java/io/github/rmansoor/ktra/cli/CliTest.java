@@ -1,0 +1,65 @@
+package io.github.rmansoor.ktra.cli;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CliTest {
+
+    private static final String ORDERS = "../examples/orders/orders.ktr";
+
+    private record Result(int code, String out, String err) {
+    }
+
+    private static Result run(String... args) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        ByteArrayOutputStream e = new ByteArrayOutputStream();
+        int code = new Cli(new PrintStream(o, true, StandardCharsets.UTF_8),
+                new PrintStream(e, true, StandardCharsets.UTF_8)).run(args);
+        return new Result(code, o.toString(StandardCharsets.UTF_8), e.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void checkReportsTheStepCount() {
+        Result r = run("check", ORDERS);
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().startsWith("OK: 7 steps, 2 output(s)"), r.out());
+    }
+
+    @Test
+    void sqlPrintsOneStatementPerSink() {
+        Result r = run("sql", ORDERS, "-P", "INPUT_DIR=/Volumes/c/s/v/in", "-P", "OUTPUT_DIR=/Volumes/c/s/v/out");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().contains("-- sink: Out"), r.out());
+        assertTrue(r.out().contains("-- sink: Rejected"), r.out());
+        assertTrue(r.out().contains("read_files('/Volumes/c/s/v/in/orders.csv'"), r.out());
+    }
+
+    @Test
+    void planPrintsJson() {
+        Result r = run("plan", ORDERS);
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().contains("\"type\" : \"csvSource\""), r.out());
+    }
+
+    @Test
+    void aTokenValueIsRefusedAsAReference() {
+        Result r = run("run", ORDERS, "--host", "https://example.cloud.databricks.com", "--warehouse", "w",
+                "--token-ref", "dapi0123456789");
+        assertEquals(1, r.code());
+        assertTrue(r.err().contains("must start with 'env:' or 'file:'"), r.err());
+        assertTrue(!r.err().contains("dapi0123456789"), r.err());
+    }
+
+    @Test
+    void usageIsShownForMissingArguments() {
+        Result r = run("check");
+        assertEquals(2, r.code());
+        assertTrue(r.err().contains("usage: ktra"), r.err());
+    }
+}
