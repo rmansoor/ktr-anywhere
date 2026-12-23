@@ -1,0 +1,108 @@
+package io.github.rmansoor.ktra.spark;
+
+import io.github.rmansoor.ktra.ir.Diagnostic;
+import io.github.rmansoor.ktra.ir.Edge;
+import io.github.rmansoor.ktra.ir.Field;
+import io.github.rmansoor.ktra.ir.Node;
+import io.github.rmansoor.ktra.ir.Plan;
+import io.github.rmansoor.ktra.ir.SchemaInference;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Lowers a {@link Plan} to Spark SQL.
+ *
+ * <p>Each sink becomes one self-contained statement: {@code INSERT OVERWRITE DIRECTORY ... WITH <ctes> SELECT ...}.
+ * A node that feeds several sinks is computed once for each sink. This keeps every statement independent, which is
+ * what a serverless SQL warehouse needs, because temporary views do not outlive a statement there.
+ */
+public final class SparkSqlBackend {
+
+    private SparkSqlBackend() {
+    }
+
+    public static SqlProgram lower(Plan plan, Dialect dialect) {
+        Map<String, List<Field>> schemas = SchemaInference.infer(plan);
+        List<String> setup = new ArrayList<>();
+        List<Diagnostic> diags = new ArrayList<>();
+        Lowering lowering = new Lowering(plan, dialect, schemas, setup);
+
+        List<SqlProgram.SinkStatement> statements = new ArrayList<>();
+        for (Node.TextSink sink : plan.sinks()) {
+            Set<String> needed = ancestors(plan, sink.id());
+            List<String> ctes = new ArrayList<>();
+            for (Node n : plan.topologicalOrder()) {
+                if (needed.contains(n.id()) && !n.id().equals(sink.id())) {
+                    for (Lowering.Cte cte : lowering.ctes(n)) {
+                        ctes.add(Sql.q(cte.name()) + " AS (" + cte.sql() + ")");
+                    }
+                }
+            }
+            Edge in = plan.inputEdge(sink.id(), Edge.IN).orElseThrow();
+            Node feeder = plan.node(in.from());
+            List<Field> inSchema = schemas.get(in.from());
+            List<Node.SortKey> order = lowering.ordering(feeder);
+            boolean sortedUpstream = plan.nodes().stream()
+                    .anyMatch(n -> n instanceof Node.Sort && needed.contains(n.id()));
+            if (order.isEmpty() && sortedUpstream) {
+                diags.add(Diagnostic.warn(sink.id(), "Rows are sorted upstream, but a later step (a join, an "
+                        + "aggregation on other keys, or a calculation that overwrites a sort field) does not keep "
+                        + "the order. The output is not sorted"));
+            }
+            String sql = SinkSql.statement(sink, String.join(",\n     ", ctes), lowering.ref(in), inSchema, order);
+            statements.add(new SqlProgram.SinkStatement(sink.id(), sql));
+        }
+        checkPaths(plan, dialect, diags);
+        return new SqlProgram(dialect, dedupe(setup), statements, diags);
+    }
+
+    private static List<String> dedupe(List<String> setup) {
+        return setup.stream().distinct().collect(Collectors.toList());
+    }
+
+    /** Ids of the node and everything that feeds it. */
+    private static Set<String> ancestors(Plan plan, String nodeId) {
+        Set<String> seen = new HashSet<>();
+        Deque<String> todo = new ArrayDeque<>();
+        todo.add(nodeId);
+        while (!todo.isEmpty()) {
+            String id = todo.poll();
+            if (seen.add(id)) {
+                plan.edges().stream().filter(e -> e.to().equals(id)).forEach(e -> todo.add(e.from()));
+            }
+        }
+        return seen;
+    }
+
+    private static void checkPaths(Plan plan, Dialect dialect, List<Diagnostic> diags) {
+        if (dialect != Dialect.DATABRICKS) {
+            return;
+        }
+        for (Node n : plan.nodes()) {
+            String path = switch (n) {
+                case Node.CsvSource s -> s.path();
+                case Node.TextSink t -> t.path();
+                default -> null;
+            };
+            if (path != null && !isServerlessPath(path)) {
+                diags.add(Diagnostic.warn(n.id(), "Serverless compute reads and writes Unity Catalog volumes "
+                        + "(/Volumes/...) and cloud storage URIs (s3://, abfss://, gs://). '" + path
+                        + "' is neither"));
+            }
+        }
+    }
+
+    private static boolean isServerlessPath(String p) {
+        String l = p.toLowerCase(Locale.ROOT);
+        return l.startsWith("/volumes/") || l.startsWith("s3://") || l.startsWith("s3a://")
+                || l.startsWith("abfss://") || l.startsWith("gs://");
+    }
+}

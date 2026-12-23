@@ -1,0 +1,237 @@
+package io.github.rmansoor.ktra.ir;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/** Computes the output columns of every node and checks that the columns a node uses exist. */
+public final class SchemaInference {
+
+    private SchemaInference() {
+    }
+
+    /** Output schema by node id. A sink maps to the schema it receives. */
+    public static Map<String, List<Field>> infer(Plan plan) {
+        plan.validate();
+        Map<String, List<Field>> out = new LinkedHashMap<>();
+        for (Node node : plan.topologicalOrder()) {
+            out.put(node.id(), outputOf(plan, node, out));
+        }
+        return out;
+    }
+
+    private static List<Field> input(Plan plan, Node node, String port, Map<String, List<Field>> done) {
+        Edge e = plan.inputEdge(node.id(), port).orElseThrow();
+        return done.get(e.from());
+    }
+
+    private static List<Field> outputOf(Plan plan, Node node, Map<String, List<Field>> done) {
+        switch (node) {
+            case Node.CsvSource s -> {
+                List<Field> fields = new ArrayList<>();
+                for (Node.CsvField f : s.fields()) {
+                    fields.add(new Field(f.name(), f.type()));
+                }
+                requireDistinct(node.id(), fields);
+                return fields;
+            }
+            case Node.Filter f -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                typeOf(f.condition(), in, node.id());
+                return in;
+            }
+            case Node.Select s -> {
+                return selectOutput(s, input(plan, node, Edge.IN, done));
+            }
+            case Node.Calculator c -> {
+                List<Field> cur = new ArrayList<>(input(plan, node, Edge.IN, done));
+                for (Node.Calc calc : c.calcs()) {
+                    typeOf(calc.expr(), cur, node.id());
+                    cur.removeIf(f -> f.name().equals(calc.field()));
+                    cur.add(new Field(calc.field(), calc.type()));
+                }
+                List<String> drop = c.calcs().stream().filter(Node.Calc::remove).map(Node.Calc::field).toList();
+                cur.removeIf(f -> drop.contains(f.name()));
+                return cur;
+            }
+            case Node.Sort s -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                for (Node.SortKey k : s.keys()) {
+                    find(in, k.field(), node.id());
+                }
+                return in;
+            }
+            case Node.GroupBy g -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                List<Field> res = new ArrayList<>();
+                for (String name : g.groupFields()) {
+                    res.add(find(in, name, node.id()));
+                }
+                for (Node.Agg a : g.aggs()) {
+                    res.add(new Field(a.name(), aggType(a, in, node.id())));
+                }
+                requireDistinct(node.id(), res);
+                return res;
+            }
+            case Node.Join j -> {
+                List<Field> left = input(plan, node, Edge.LEFT, done);
+                List<Field> right = input(plan, node, Edge.RIGHT, done);
+                if (j.leftKeys().isEmpty() || j.leftKeys().size() != j.rightKeys().size()) {
+                    throw new PlanException(node.id() + ": join needs the same, non-zero number of keys on both sides");
+                }
+                for (String k : j.leftKeys()) {
+                    find(left, k, node.id());
+                }
+                for (String k : j.rightKeys()) {
+                    find(right, k, node.id());
+                }
+                List<Field> res = new ArrayList<>(left);
+                res.addAll(right);
+                requireDistinct(node.id(), res);
+                return res;
+            }
+            case Node.TextSink t -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                for (String name : t.fields()) {
+                    find(in, name, node.id());
+                }
+                return in;
+            }
+        }
+    }
+
+    private static List<Field> selectOutput(Node.Select s, List<Field> in) {
+        List<Field> res = new ArrayList<>();
+        if (s.selections().isEmpty()) {
+            res.addAll(in);
+        } else {
+            Set<String> selected = new HashSet<>();
+            for (Node.Selection sel : s.selections()) {
+                Field f = find(in, sel.name(), s.id());
+                selected.add(sel.name());
+                res.add(new Field(sel.outputName(), f.type()));
+            }
+            if (s.keepUnspecified()) {
+                TreeSet<String> extra = new TreeSet<>();
+                for (Field f : in) {
+                    if (!selected.contains(f.name())) {
+                        extra.add(f.name());
+                    }
+                }
+                for (String name : extra) {
+                    res.add(find(in, name, s.id()));
+                }
+            }
+        }
+        for (String name : s.removes()) {
+            if (res.stream().noneMatch(f -> f.name().equals(name))) {
+                throw new PlanException(s.id() + ": cannot remove unknown field '" + name + "'");
+            }
+            res.removeIf(f -> f.name().equals(name));
+        }
+        requireDistinct(s.id(), res);
+        return res;
+    }
+
+    private static DataType aggType(Node.Agg a, List<Field> in, String nodeId) {
+        switch (a.fn()) {
+            case COUNT_NON_NULL, COUNT_DISTINCT -> {
+                find(in, require(a), nodeId);
+                return DataType.INTEGER;
+            }
+            case COUNT_ROWS -> {
+                return DataType.INTEGER;
+            }
+            case SUM, MIN, MAX -> {
+                DataType t = find(in, require(a), nodeId).type();
+                if (a.fn() == Node.AggFn.SUM && !t.isNumeric()) {
+                    throw new PlanException(nodeId + ": SUM needs a numeric field, '" + a.subject() + "' is " + t);
+                }
+                return t;
+            }
+            case AVERAGE -> {
+                DataType t = find(in, require(a), nodeId).type();
+                if (!t.isNumeric()) {
+                    throw new PlanException(nodeId + ": AVERAGE needs a numeric field, '" + a.subject() + "' is " + t);
+                }
+                return t == DataType.BIGNUMBER ? DataType.BIGNUMBER : DataType.NUMBER;
+            }
+        }
+        throw new PlanException("Unknown aggregate " + a.fn());
+    }
+
+    private static String require(Node.Agg a) {
+        if (a.subject() == null || a.subject().isEmpty()) {
+            throw new PlanException("Aggregate '" + a.name() + "' (" + a.fn() + ") needs a subject field");
+        }
+        return a.subject();
+    }
+
+    private static Field find(List<Field> fields, String name, String nodeId) {
+        for (Field f : fields) {
+            if (f.name().equals(name)) {
+                return f;
+            }
+        }
+        throw new PlanException(nodeId + ": unknown field '" + name + "', available: "
+                + fields.stream().map(Field::name).toList());
+    }
+
+    private static void requireDistinct(String nodeId, List<Field> fields) {
+        Set<String> seen = new HashSet<>();
+        for (Field f : fields) {
+            if (!seen.add(f.name())) {
+                throw new PlanException(nodeId + ": duplicate output field '" + f.name() + "'");
+            }
+        }
+    }
+
+    /** Type of an expression over the given columns. Checks that the columns exist. */
+    public static DataType typeOf(Expr e, List<Field> columns, String nodeId) {
+        return switch (e) {
+            case Expr.Col c -> find(columns, c.name(), nodeId).type();
+            case Expr.Lit l -> l.type();
+            case Expr.Bin b -> {
+                DataType l = typeOf(b.left(), columns, nodeId);
+                typeOf(b.right(), columns, nodeId);
+                yield b.op().isArithmetic() ? l : DataType.BOOLEAN;
+            }
+            case Expr.Not n -> {
+                typeOf(n.operand(), columns, nodeId);
+                yield DataType.BOOLEAN;
+            }
+            case Expr.IsNull n -> {
+                typeOf(n.operand(), columns, nodeId);
+                yield DataType.BOOLEAN;
+            }
+            case Expr.StrTest t -> {
+                typeOf(t.left(), columns, nodeId);
+                typeOf(t.right(), columns, nodeId);
+                yield DataType.BOOLEAN;
+            }
+            case Expr.InList i -> {
+                typeOf(i.operand(), columns, nodeId);
+                yield DataType.BOOLEAN;
+            }
+            case Expr.Cast c -> {
+                typeOf(c.operand(), columns, nodeId);
+                yield c.to();
+            }
+            case Expr.Call c -> {
+                List<DataType> args = new ArrayList<>();
+                for (Expr a : c.args()) {
+                    args.add(typeOf(a, columns, nodeId));
+                }
+                yield switch (c.fn()) {
+                    case ABS -> args.get(0);
+                    case YEAR, MONTH, DAY_OF_MONTH, DAY_OF_YEAR -> DataType.INTEGER;
+                    case ADD_DAYS -> DataType.DATE;
+                };
+            }
+        };
+    }
+}

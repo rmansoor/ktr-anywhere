@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>customers_with_regions</name>
+    <description>Left outer join of customers to regions, rows without a region keep an empty region.</description>
+  </info>
+  <parameters>
+    <parameter><name>INPUT_DIR</name><default_value>examples/join</default_value></parameter>
+    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+  </parameters>
+  <order>
+    <hop><from>Customers</from><to>Sort customers</to><enabled>Y</enabled></hop>
+    <hop><from>Regions</from><to>Sort regions</to><enabled>Y</enabled></hop>
+    <hop><from>Sort customers</from><to>Join</to><enabled>Y</enabled></hop>
+    <hop><from>Sort regions</from><to>Join</to><enabled>Y</enabled></hop>
+    <hop><from>Join</from><to>Pick</to><enabled>Y</enabled></hop>
+    <hop><from>Pick</from><to>Out</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Customers</name>
+    <type>CsvInput</type>
+    <filename>${INPUT_DIR}/customers.csv</filename>
+    <separator>;</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>cust_id</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>cust_name</name><type>String</type><trim_type>none</trim_type></field>
+      <field><name>region_code</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+  </step>
+  <step>
+    <name>Regions</name>
+    <type>CsvInput</type>
+    <filename>${INPUT_DIR}/regions.csv</filename>
+    <separator>;</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>code</name><type>String</type><trim_type>none</trim_type></field>
+      <field><name>region_name</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+  </step>
+  <step>
+    <name>Sort customers</name>
+    <type>SortRows</type>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field><name>region_code</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
+    </fields>
+  </step>
+  <step>
+    <name>Sort regions</name>
+    <type>SortRows</type>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field><name>code</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
+    </fields>
+  </step>
+  <step>
+    <name>Join</name>
+    <type>MergeJoin</type>
+    <join_type>LEFT OUTER</join_type>
+    <step1>Sort customers</step1>
+    <step2>Sort regions</step2>
+    <keys_1><key>region_code</key></keys_1>
+    <keys_2><key>code</key></keys_2>
+  </step>
+  <step>
+    <name>Pick</name>
+    <type>SelectValues</type>
+    <fields>
+      <field><name>cust_id</name></field>
+      <field><name>cust_name</name><rename>customer</rename></field>
+      <field><name>region_name</name></field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+  </step>
+  <step>
+    <name>Out</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <compression>None</compression>
+    <file>
+      <name>${OUTPUT_DIR}/customers_with_regions</name>
+      <append>N</append>
+    </file>
+    <fields/>
+  </step>
+</transformation>

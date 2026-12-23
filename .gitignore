@@ -1,0 +1,8 @@
+target/
+*.iml
+.idea/
+.DS_Store
+derby.log
+metastore_db/
+spark-warehouse/
+*.crc
