@@ -203,4 +203,42 @@ class KtrCompilerTest {
                 + "<step><name>P</name><type>Append</type></step></transformation>";
         assertTrue(compileXml(xml).diagnostics().stream().anyMatch(d -> d.message().contains("which input")));
     }
+
+    @Test
+    void routeExampleCompilesAndRoutesSwitchOutputsToTheirTargets() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("route/route.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Plan plan = r.plan();
+        assertTrue(plan.edges().contains(new Edge("Route", Edge.CASE_PREFIX + "Pick A", "Pick A", Edge.IN)));
+        assertTrue(plan.edges().contains(new Edge("Route", Edge.CASE_PREFIX + "Band", "Band", Edge.IN)));
+        assertTrue(plan.edges().contains(new Edge("Route", Edge.CASE_PREFIX + "Out Null", "Out Null", Edge.IN)));
+        assertTrue(plan.edges().contains(new Edge("Route", Edge.DEFAULT, "Out Other", Edge.IN)));
+        Node.Switch sw = (Node.Switch) plan.node("Route");
+        assertEquals(List.of("Pick A", "Band", "Out Null"), sw.targets());
+        assertNull(sw.cases().get(3).value());
+        assertEquals(List.of(new Field("kind", DataType.STRING), new Field("amount", DataType.NUMBER),
+                new Field("n", DataType.INTEGER)), SchemaInference.infer(plan).get("Uniq"));
+        // Unique Rows needs sorted input in Kettle, and this one is not sorted.
+        assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.WARN
+                && "Uniq".equals(d.node())));
+    }
+
+    @Test
+    void aSwitchHopToAnUnlistedStepIsRefused() {
+        String xml = """
+                <transformation>
+                  <order>
+                    <hop><from>A</from><to>S</to><enabled>Y</enabled></hop>
+                    <hop><from>S</from><to>X</to><enabled>Y</enabled></hop>
+                  </order>
+                  <step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>
+                    <fields><field><name>k</name><type>String</type></field></fields></step>
+                  <step><name>S</name><type>SwitchCase</type><fieldname>k</fieldname>
+                    <case_value_type>String</case_value_type><default_target_step/>
+                    <case_values><case_value><value>a</value><target_step>Y</target_step></case_value></case_values></step>
+                  <step><name>X</name><type>TextFileOutput</type><file><name>/o</name></file></step>
+                </transformation>""";
+        assertTrue(compileXml(xml).diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
+                && d.message().contains("not a case target")));
+    }
 }

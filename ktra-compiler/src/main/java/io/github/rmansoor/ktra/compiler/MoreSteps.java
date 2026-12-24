@@ -221,4 +221,81 @@ final class MoreSteps {
         }
         return ok ? new Node.Rewrite(s.name(), ops) : null;
     }
+
+    static Node switchCase(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        if (Xml.yes(el, "use_contains")) {
+            c.error(s.name(), "'Use string contains comparison' is not supported");
+            return null;
+        }
+        DataType type = DataType.fromKettle(Xml.text(el, "case_value_type", "String"));
+        if (type != DataType.STRING && type != DataType.INTEGER) {
+            c.error(s.name(), "Case values of type " + type + " are not supported. Use String or Integer");
+            return null;
+        }
+        String field = c.text(el, "fieldname", "").trim();
+        List<Node.SwitchCase> cases = new ArrayList<>();
+        for (Element cv : Xml.children(Xml.child(el, "case_values"), "case_value")) {
+            String value = c.text(cv, "value", "");
+            String target = Xml.text(cv, "target_step", "").trim();
+            if (target.isEmpty()) {
+                c.error(s.name(), "A case has no target step");
+                return null;
+            }
+            cases.add(new Node.SwitchCase(value.isEmpty() ? null : value, target));
+        }
+        String dflt = Xml.text(el, "default_target_step", "").trim();
+        if (field.isEmpty()) {
+            c.error(s.name(), "No field to switch on");
+            return null;
+        }
+        return new Node.Switch(s.name(), field, type, cases, dflt.isEmpty() ? null : dflt);
+    }
+
+    static Node uniqueRows(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = true;
+        if (Xml.yes(el, "reject_duplicate_row")) {
+            c.error(s.name(), "'Redirect duplicate row' is not supported");
+            ok = false;
+        }
+        if (!Xml.children(Xml.child(el, "fields"), "field").isEmpty()) {
+            c.error(s.name(), "Comparing only some fields is not supported. Kettle keeps the first row of each run, "
+                    + "and SQL has no first row. Remove the compare fields to compare whole rows");
+            ok = false;
+        }
+        String count = Xml.yes(el, "count_rows") ? Xml.text(el, "count_field", "").trim() : null;
+        if (count != null && count.isEmpty()) {
+            c.error(s.name(), "'Count rows' is on, but there is no count field name");
+            ok = false;
+        }
+        if (!"SortRows".equals(c.upstreamType(s.name()))) {
+            c.warn(s.name(), "Kettle removes only duplicates that are next to each other, so it needs sorted input. "
+                    + "This engine removes all duplicates");
+        }
+        return ok ? new Node.Distinct(s.name(), count) : null;
+    }
+
+    static Node numberRange(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        String in = Xml.text(el, "inputField", "").trim();
+        String out = Xml.text(el, "outputField", "").trim();
+        String fallback = c.text(el, "fallBackValue");
+        List<Node.NumRule> rules = new ArrayList<>();
+        for (Element r : Xml.children(Xml.child(el, "rules"), "rule")) {
+            try {
+                rules.add(new Node.NumRule(Double.parseDouble(Xml.text(r, "lower_bound", "").trim()),
+                        Double.parseDouble(Xml.text(r, "upper_bound", "").trim()), c.text(r, "value")));
+            } catch (NumberFormatException e) {
+                c.error(s.name(), "A rule has a bound that is not a number");
+                return null;
+            }
+        }
+        if (in.isEmpty() || out.isEmpty()) {
+            c.error(s.name(), "The input and output field names are required");
+            return null;
+        }
+        return new Node.Rewrite(s.name(), List.of(new Node.NumberRange(in, out, rules,
+                Xml.isBlank(fallback) ? null : fallback)));
+    }
 }

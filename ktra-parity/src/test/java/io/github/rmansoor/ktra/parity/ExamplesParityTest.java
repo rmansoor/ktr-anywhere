@@ -111,4 +111,14 @@ class ExamplesParityTest {
         assertEquals(exp.stream().skip(1).sorted().toList(),
                 actualBody("clean", "clean_people").stream().sorted().toList());
     }
+
+    @Test
+    void routedOutputsMatch() throws IOException {
+        run("route", "route.ktr");
+        for (String name : List.of("out_a", "out_bc", "out_null", "out_other")) {
+            List<String> exp = expected("route", name + ".csv");
+            assertEquals(exp.stream().skip(1).sorted().toList(),
+                    actualBody("route", name).stream().sorted().toList(), name);
+        }
+    }
 }

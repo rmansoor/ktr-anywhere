@@ -14,7 +14,7 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 16 step types (table below) | unit tests on the example transformations |
+| `.ktr` to plan compiler | 19 step types (table below) | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
@@ -82,6 +82,9 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Replace in String | plain text or regular expression, case sensitive, in place or into a new field |
 | Add Constants | text, integer, number, big number, boolean |
 | Append Streams | the head rows, then the tail rows. Both inputs need the same fields |
+| Switch / Case | string and integer case values, several cases to one target, a NULL case, a default. Not "contains" |
+| Unique Rows | whole-row comparison, with an optional count field. Not "compare some fields" or "redirect duplicates" |
+| Number Ranges | `lower <= x < upper`, matching values joined with a comma, fallback value |
 | Dummy | passes rows on |
 | Text File Output | written as a directory of part files, not one file |
 
@@ -109,6 +112,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Flink's CSV writer puts quotes around every value that contains a space or another special character. Kettle quotes
   only when it must. The data is the same CSV, the bytes differ.
 - Text encoding is UTF-8 and line ends are LF.
+- Unique Rows removes all duplicates, not only neighbours, so it warns when its input is not sorted.
 - A new field whose name already exists is an error. Kettle renames the new field to `name_1`, so the engine asks for a
   new name instead of guessing.
 - An empty string is NULL after Value Mapper, String Operations and Replace in String, as in Kettle. Trim removes spaces
@@ -119,7 +123,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
 2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
-3. More steps: Table Input and Output (as queries on catalog tables), Unique Rows, Concat Fields, Number Ranges, Add Sequence, Row Generator, Switch/Case.
+3. More steps: Table Input and Output (as queries on catalog tables; the output column types are not known without
+   running the query), Concat Fields, Add Sequence, Row Generator.
 4. Delta table input and output.
 
 ## Layout

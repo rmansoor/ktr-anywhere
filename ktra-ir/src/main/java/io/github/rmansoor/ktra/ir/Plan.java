@@ -56,6 +56,14 @@ public record Plan(int version, String name, List<Node> nodes, List<Edge> edges)
         return switch (node) {
             case Node.TextSink s -> List.of();
             case Node.Filter f -> List.of(Edge.TRUE, Edge.FALSE);
+            case Node.Switch sw -> {
+                List<String> ports = new ArrayList<>();
+                sw.targets().forEach(t -> ports.add(Edge.CASE_PREFIX + t));
+                if (sw.defaultTarget() != null) {
+                    ports.add(Edge.DEFAULT);
+                }
+                yield ports;
+            }
             default -> List.of(Edge.OUT);
         };
     }

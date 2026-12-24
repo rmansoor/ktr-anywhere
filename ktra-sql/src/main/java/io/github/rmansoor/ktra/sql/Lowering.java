@@ -2,6 +2,7 @@ package io.github.rmansoor.ktra.sql;
 
 import io.github.rmansoor.ktra.ir.DataType;
 import io.github.rmansoor.ktra.ir.Edge;
+import io.github.rmansoor.ktra.ir.Expr;
 import io.github.rmansoor.ktra.ir.Field;
 import io.github.rmansoor.ktra.ir.Node;
 import io.github.rmansoor.ktra.ir.Plan;
@@ -44,6 +45,9 @@ final class Lowering {
         String base = name(from);
         if (from instanceof Node.Filter) {
             return base + (e.fromPort().equals(Edge.TRUE) ? "_t" : "_f");
+        }
+        if (from instanceof Node.Switch) {
+            return base + "_p" + Plan.outputPorts(from).indexOf(e.fromPort());
         }
         return base;
     }
@@ -103,6 +107,17 @@ final class Lowering {
             case Node.Join j -> {
                 return List.of(new Cte(name, join(j)));
             }
+            case Node.Switch sw -> {
+                return switchCtes(sw, name);
+            }
+            case Node.Distinct d -> {
+                List<Field> sc = inSchema(n, Edge.IN);
+                String sql = d.countField() == null || d.countField().isEmpty()
+                        ? "SELECT DISTINCT " + cols(sc) + " FROM " + in(n, Edge.IN)
+                        : "SELECT " + cols(sc) + ", CAST(COUNT(*) AS " + flavor.type(DataType.INTEGER) + ") AS "
+                        + Sql.q(d.countField()) + " FROM " + in(n, Edge.IN) + " GROUP BY " + cols(sc);
+                return List.of(new Cte(name, sql));
+            }
             case Node.Rewrite r -> {
                 return List.of(new Cte(name, "SELECT " + RewriteSql.selectList(r, inSchema(n, Edge.IN), flavor)
                         + " FROM " + in(n, Edge.IN)));
@@ -116,6 +131,40 @@ final class Lowering {
                 return List.of();
             }
         }
+    }
+
+    /** One CTE for each used output port of a switch. A row goes to every case it matches, else to the default. */
+    private List<Cte> switchCtes(Node.Switch sw, String name) {
+        List<Field> sc = inSchema(sw, Edge.IN);
+        String col = Sql.q(sw.field());
+        ExprSql lit = new ExprSql(sc, sw.id(), flavor);
+        java.util.function.Function<Node.SwitchCase, String> matches = c -> {
+            if (c.value() == null || c.value().isEmpty()) {
+                return "(" + col + " IS NULL)";
+            }
+            String v = lit.literal(new Expr.Lit(sw.valueType(), c.value()));
+            return "COALESCE(" + col + " = " + v + ", FALSE)";
+        };
+        List<String> ports = Plan.outputPorts(sw);
+        List<Cte> out = new ArrayList<>();
+        for (int i = 0; i < ports.size(); i++) {
+            String port = ports.get(i);
+            boolean used = plan.outgoing(sw.id()).stream().anyMatch(e -> e.fromPort().equals(port));
+            if (!used) {
+                continue;
+            }
+            String where;
+            if (port.equals(Edge.DEFAULT)) {
+                String any = sw.cases().stream().map(matches).collect(Collectors.joining(" OR "));
+                where = any.isEmpty() ? "TRUE" : "NOT (" + any + ")";
+            } else {
+                String target = port.substring(Edge.CASE_PREFIX.length());
+                where = sw.cases().stream().filter(c -> c.target().equals(target)).map(matches)
+                        .collect(Collectors.joining(" OR "));
+            }
+            out.add(new Cte(name + "_p" + i, "SELECT " + cols(sc) + " FROM " + in(sw, Edge.IN) + " WHERE " + where));
+        }
+        return out;
     }
 
     private List<Cte> calculator(Node.Calculator c, String name) {
@@ -211,6 +260,9 @@ final class Lowering {
                 return s.keys();
             }
             case Node.Filter f -> {
+                return upstream(n);
+            }
+            case Node.Switch sw -> {
                 return upstream(n);
             }
             case Node.Calculator c -> {

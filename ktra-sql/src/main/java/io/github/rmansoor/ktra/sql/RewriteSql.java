@@ -55,9 +55,26 @@ final class RewriteSql {
                 };
                 yield emptyIsNull(e);
             }
+            case Node.NumberRange nr -> numberRange(nr, c, f);
             case Node.ReplaceText t -> emptyIsNull((t.regex() ? "regexp_replace(" : "replace(") + c + ", "
                     + f.str(t.search()) + ", " + f.str(t.replacement()) + ")");
         };
+    }
+
+    /**
+     * Values of all matching rules joined with a comma, or the fallback. CONCAT_WS skips NULL, so a value that is
+     * NULL matches nothing and gives the fallback, as in Kettle.
+     */
+    private static String numberRange(Node.NumberRange nr, String c, Flavor f) {
+        String x = "CAST(" + c + " AS " + f.type(DataType.NUMBER) + ")";
+        String parts = nr.rules().stream().filter(rule -> rule.value() != null)
+                .map(rule -> "CASE WHEN " + x + " >= CAST(" + f.str(Double.toString(rule.lower())) + " AS "
+                        + f.type(DataType.NUMBER) + ") AND " + x + " < CAST(" + f.str(Double.toString(rule.upper()))
+                        + " AS " + f.type(DataType.NUMBER) + ") THEN " + f.str(rule.value()) + " END")
+                .collect(Collectors.joining(", "));
+        String joined = parts.isEmpty() ? "''" : "CONCAT_WS(',', " + parts + ")";
+        String fallback = nr.fallback() == null || nr.fallback().isEmpty() ? "NULL" : f.str(nr.fallback());
+        return "COALESCE(NULLIF(" + joined + ", ''), " + fallback + ")";
     }
 
     /** Kettle treats an empty string as NULL. */

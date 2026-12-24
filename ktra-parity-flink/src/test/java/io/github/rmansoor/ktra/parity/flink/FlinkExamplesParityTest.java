@@ -139,4 +139,12 @@ class FlinkExamplesParityTest {
         run("clean", "clean.ktr");
         assertEquals(sortedRows(expectedBody("clean", "clean_people")), sortedRows(actual("clean", "clean_people")));
     }
+
+    @Test
+    void routedOutputsMatch() throws IOException {
+        run("route", "route.ktr");
+        for (String name : List.of("out_a", "out_bc", "out_null", "out_other")) {
+            assertEquals(sortedRows(expectedBody("route", name)), sortedRows(actual("route", name)), name);
+        }
+    }
 }

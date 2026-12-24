@@ -182,6 +182,18 @@ public final class KtrCompiler {
                         continue;
                     }
                     fromPort = isTrue ? Edge.TRUE : Edge.FALSE;
+                } else if (from instanceof Node.Switch sw) {
+                    boolean isCase = sw.targets().contains(h.to());
+                    boolean isDefault = h.to().equals(sw.defaultTarget());
+                    if (isCase == isDefault) {
+                        diags.add(Diagnostic.error(h.from(), isCase
+                                ? "The step '" + h.to() + "' is both a case target and the default target, which "
+                                + "would send it two inputs"
+                                : "The hop to '" + h.to() + "' is not a case target or the default target of the "
+                                + "switch"));
+                        continue;
+                    }
+                    fromPort = isDefault ? Edge.DEFAULT : Edge.CASE_PREFIX + h.to();
                 } else if (fanOut.getOrDefault(h.from(), 0) > 1 && fromInfo.distribute()) {
                     diags.add(Diagnostic.error(h.from(), "The step sends rows to several steps in 'distribute' mode, "
                             + "which splits the rows between them in an arbitrary way. Change it to 'copy'"));

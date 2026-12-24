@@ -22,6 +22,8 @@ import java.util.Objects;
         @JsonSubTypes.Type(Node.Join.class),
         @JsonSubTypes.Type(Node.Rewrite.class),
         @JsonSubTypes.Type(Node.Append.class),
+        @JsonSubTypes.Type(Node.Switch.class),
+        @JsonSubTypes.Type(Node.Distinct.class),
         @JsonSubTypes.Type(Node.TextSink.class)
 })
 public sealed interface Node {
@@ -138,7 +140,8 @@ public sealed interface Node {
             @JsonSubTypes.Type(MapValues.class),
             @JsonSubTypes.Type(FillNull.class),
             @JsonSubTypes.Type(StringFn.class),
-            @JsonSubTypes.Type(ReplaceText.class)
+            @JsonSubTypes.Type(ReplaceText.class),
+            @JsonSubTypes.Type(NumberRange.class)
     })
     sealed interface RewriteOp {
         String field();
@@ -202,7 +205,62 @@ public sealed interface Node {
         }
     }
 
+    /** One range rule: {@code lower <= x < upper} gives {@code value}. */
+    record NumRule(double lower, double upper, String value) {
+    }
+
+    /**
+     * Kettle Number Range. Creates the text field {@code target}. The values of all rules that match are joined with
+     * a comma. When nothing matches, or the input is NULL, the result is {@code fallback}. Numeric columns only.
+     */
+    @JsonTypeName("numberRange")
+    record NumberRange(String field, String target, List<NumRule> rules, String fallback) implements RewriteOp {
+        public NumberRange {
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(target, "target");
+            rules = List.copyOf(rules);
+        }
+    }
+
     enum CaseMode { NONE, LOWER, UPPER }
+
+    /** A case value and the step it goes to. A null value matches NULL. */
+    record SwitchCase(String value, String target) {
+        public SwitchCase {
+            Objects.requireNonNull(target, "target");
+        }
+    }
+
+    /**
+     * Kettle Switch/Case: sends each row to the output of the case it equals, or to the default. Output ports are
+     * {@code case:TARGET} for every target in {@code cases}, and {@code default}. A row goes to every target whose case
+     * matches. A row that matches no case goes to the default target, if there is one, and is dropped otherwise.
+     */
+    @JsonTypeName("switch")
+    record Switch(String id, String field, DataType valueType, List<SwitchCase> cases, String defaultTarget)
+            implements Node {
+        public Switch {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(valueType, "valueType");
+            cases = List.copyOf(cases);
+        }
+
+        public List<String> targets() {
+            return cases.stream().map(SwitchCase::target).distinct().toList();
+        }
+    }
+
+    /**
+     * Removes duplicate rows, comparing all fields. With {@code countField}, adds the number of copies of each row
+     * to the output.
+     */
+    @JsonTypeName("distinct")
+    record Distinct(String id, String countField) implements Node {
+        public Distinct {
+            Objects.requireNonNull(id, "id");
+        }
+    }
 
     @JsonTypeName("rewrite")
     record Rewrite(String id, List<RewriteOp> ops) implements Node {

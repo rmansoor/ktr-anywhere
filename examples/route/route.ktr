@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>route_events</name>
+    <description>Switch/Case routing, unique rows with a count, and number ranges.</description>
+  </info>
+  <parameters>
+    <parameter><name>INPUT_DIR</name><default_value>examples/route</default_value></parameter>
+    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+  </parameters>
+  <order>
+    <hop><from>Events</from><to>Route</to><enabled>Y</enabled></hop>
+    <hop><from>Route</from><to>Pick A</to><enabled>Y</enabled></hop>
+    <hop><from>Pick A</from><to>Uniq</to><enabled>Y</enabled></hop>
+    <hop><from>Uniq</from><to>Out A</to><enabled>Y</enabled></hop>
+    <hop><from>Route</from><to>Band</to><enabled>Y</enabled></hop>
+    <hop><from>Band</from><to>Out BC</to><enabled>Y</enabled></hop>
+    <hop><from>Route</from><to>Out Null</to><enabled>Y</enabled></hop>
+    <hop><from>Route</from><to>Out Other</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Events</name>
+    <type>CsvInput</type>
+    <filename>${INPUT_DIR}/events.csv</filename>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>id</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>kind</name><type>String</type><trim_type>none</trim_type></field>
+      <field><name>amount</name><type>Number</type><decimal>.</decimal><trim_type>none</trim_type></field>
+    </fields>
+  </step>
+  <step>
+    <name>Route</name>
+    <type>SwitchCase</type>
+    <distribute>N</distribute>
+    <fieldname>kind</fieldname>
+    <use_contains>N</use_contains>
+    <case_value_type>String</case_value_type>
+    <case_value_format/>
+    <case_value_decimal/>
+    <case_value_group/>
+    <default_target_step>Out Other</default_target_step>
+    <case_values>
+      <case_value><value>A</value><target_step>Pick A</target_step></case_value>
+      <case_value><value>B</value><target_step>Band</target_step></case_value>
+      <case_value><value>C</value><target_step>Band</target_step></case_value>
+      <case_value><value/><target_step>Out Null</target_step></case_value>
+    </case_values>
+  </step>
+  <step>
+    <name>Pick A</name>
+    <type>SelectValues</type>
+    <fields>
+      <field><name>kind</name></field>
+      <field><name>amount</name></field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+  </step>
+  <step>
+    <name>Uniq</name>
+    <type>Unique</type>
+    <count_rows>Y</count_rows>
+    <count_field>n</count_field>
+    <reject_duplicate_row>N</reject_duplicate_row>
+    <fields></fields>
+  </step>
+  <step>
+    <name>Band</name>
+    <type>NumberRange</type>
+    <inputField>amount</inputField>
+    <outputField>band</outputField>
+    <fallBackValue>none</fallBackValue>
+    <rules>
+      <rule><lower_bound>-1000000</lower_bound><upper_bound>10</upper_bound><value>low</value></rule>
+      <rule><lower_bound>5</lower_bound><upper_bound>50</upper_bound><value>mid</value></rule>
+      <rule><lower_bound>10</lower_bound><upper_bound>1000000</upper_bound><value>high</value></rule>
+    </rules>
+  </step>
+  <step>
+    <name>Out A</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator><enclosure>"</enclosure><header>Y</header><compression>None</compression>
+    <file><name>${OUTPUT_DIR}/out_a</name><append>N</append></file>
+    <fields/>
+  </step>
+  <step>
+    <name>Out BC</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator><enclosure>"</enclosure><header>Y</header><compression>None</compression>
+    <file><name>${OUTPUT_DIR}/out_bc</name><append>N</append></file>
+    <fields/>
+  </step>
+  <step>
+    <name>Out Null</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator><enclosure>"</enclosure><header>Y</header><compression>None</compression>
+    <file><name>${OUTPUT_DIR}/out_null</name><append>N</append></file>
+    <fields/>
+  </step>
+  <step>
+    <name>Out Other</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator><enclosure>"</enclosure><header>Y</header><compression>None</compression>
+    <file><name>${OUTPUT_DIR}/out_other</name><append>N</append></file>
+    <fields/>
+  </step>
+</transformation>

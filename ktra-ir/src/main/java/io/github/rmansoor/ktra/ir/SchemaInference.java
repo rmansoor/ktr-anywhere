@@ -100,6 +100,40 @@ public final class SchemaInference {
             case Node.Rewrite r -> {
                 return rewriteOutput(r, input(plan, node, Edge.IN, done));
             }
+            case Node.Switch sw -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                Field f = find(in, sw.field(), node.id());
+                if (f.type() != sw.valueType()) {
+                    throw new PlanException(node.id() + ": the case values are " + sw.valueType() + " but field '"
+                            + f.name() + "' is " + f.type());
+                }
+                if (sw.valueType() != DataType.STRING && sw.valueType() != DataType.INTEGER) {
+                    throw new PlanException(node.id() + ": switching on " + sw.valueType() + " is not supported");
+                }
+                if (sw.valueType() == DataType.INTEGER) {
+                    for (Node.SwitchCase c : sw.cases()) {
+                        if (c.value() != null) {
+                            try {
+                                Long.parseLong(c.value().trim());
+                            } catch (NumberFormatException e) {
+                                throw new PlanException(node.id() + ": '" + c.value() + "' is not an integer");
+                            }
+                        }
+                    }
+                }
+                return in;
+            }
+            case Node.Distinct d -> {
+                List<Field> res = new ArrayList<>(input(plan, node, Edge.IN, done));
+                if (d.countField() != null && !d.countField().isEmpty()) {
+                    if (res.stream().anyMatch(x -> x.name().equals(d.countField()))) {
+                        throw new PlanException(node.id() + ": the field '" + d.countField() + "' already exists. "
+                                + "Kettle would rename it to '" + d.countField() + "_1'. Use a new name");
+                    }
+                    res.add(new Field(d.countField(), DataType.INTEGER));
+                }
+                return res;
+            }
             case Node.Append a -> {
                 List<Field> head = input(plan, node, Edge.HEAD, done);
                 List<Field> tail = input(plan, node, Edge.TAIL, done);
@@ -167,6 +201,7 @@ public final class SchemaInference {
                         DataType.BIGNUMBER, DataType.BOOLEAN);
                 case Node.StringFn s -> List.of(DataType.STRING);
                 case Node.ReplaceText t -> List.of(DataType.STRING);
+                case Node.NumberRange n -> List.of(DataType.INTEGER, DataType.NUMBER, DataType.BIGNUMBER);
             };
             if (!allowed.contains(f.type())) {
                 throw new PlanException(r.id() + ": field '" + f.name() + "' is " + f.type()
