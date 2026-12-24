@@ -1,6 +1,6 @@
 # ktr-anywhere
 
-Run Pentaho Data Integration (Kettle) transformations (`.ktr`) on Databricks **serverless** and, next, on Apache Flink.
+Run Pentaho Data Integration (Kettle) transformations (`.ktr`) on Databricks **serverless** and on Apache Flink (batch today, streaming next).
 
 A `.ktr` is compiled into an engine-neutral plan. A backend turns the plan into SQL for the target engine.
 On Databricks the SQL runs on a serverless SQL warehouse through the Statement Execution API, so no jar,
@@ -59,7 +59,7 @@ flowchart LR
 
 Why SQL and not a Spark application: serverless compute does not let you install jars or run your own JVM code on
 executors, which rules out the usual design that ships Kettle step classes to the cluster. A relational plan lowered
-to SQL needs nothing installed, and the same plan can be lowered to Flink SQL later.
+to SQL needs nothing installed, and the same plan is lowered to Flink SQL.
 
 The cost is that a step must be expressible in SQL. A step that is not gets a clear error that names the step,
 instead of a wrong result. See `docs/design.md` for the rules and the trade-offs.
