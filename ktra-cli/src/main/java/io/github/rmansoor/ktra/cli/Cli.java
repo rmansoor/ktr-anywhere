@@ -8,9 +8,9 @@ import io.github.rmansoor.ktra.databricks.Secret;
 import io.github.rmansoor.ktra.databricks.StatementClient;
 import io.github.rmansoor.ktra.ir.Diagnostic;
 import io.github.rmansoor.ktra.ir.PlanJson;
-import io.github.rmansoor.ktra.spark.Dialect;
-import io.github.rmansoor.ktra.spark.SparkSqlBackend;
-import io.github.rmansoor.ktra.spark.SqlProgram;
+import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.SqlBackend;
+import io.github.rmansoor.ktra.sql.SqlProgram;
 
 import java.io.PrintStream;
 import java.net.URI;
@@ -97,7 +97,7 @@ public final class Cli {
                 }
                 case "sql" -> {
                     Dialect d = Dialect.valueOf(opts.getOrDefault("dialect", "databricks").toUpperCase(Locale.ROOT));
-                    SqlProgram p = SparkSqlBackend.lower(r.plan(), d);
+                    SqlProgram p = SqlBackend.lower(r.plan(), d);
                     p.diagnostics().forEach(x -> err.println(x));
                     out.print(p.toScript());
                     return 0;
@@ -132,7 +132,7 @@ public final class Cli {
         } else {
             auth = Auth.pat(new Secret.Ref(opts.getOrDefault("token-ref", "env:DATABRICKS_TOKEN")));
         }
-        SqlProgram program = SparkSqlBackend.lower(r.plan(), Dialect.DATABRICKS);
+        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.DATABRICKS);
         program.diagnostics().forEach(x -> err.println(x));
         ProgramRunner runner = new ProgramRunner(new StatementClient(hostUri, auth, warehouse),
                 Duration.ofSeconds(2), Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));

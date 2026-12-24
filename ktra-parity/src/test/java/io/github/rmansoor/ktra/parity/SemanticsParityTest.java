@@ -5,8 +5,8 @@ import io.github.rmansoor.ktra.ir.Edge;
 import io.github.rmansoor.ktra.ir.Expr;
 import io.github.rmansoor.ktra.ir.Node;
 import io.github.rmansoor.ktra.ir.Plan;
-import io.github.rmansoor.ktra.spark.Dialect;
-import io.github.rmansoor.ktra.spark.SparkSqlBackend;
+import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.SqlBackend;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ class SemanticsParityTest {
         Plan plan = new Plan(Plan.CURRENT_VERSION, "t",
                 List.of(source(in), new Node.Filter("f", condition), sink),
                 List.of(Edge.of("in", "f"), new Edge("f", Edge.TRUE, "out", Edge.IN)));
-        spark.run(SparkSqlBackend.lower(plan, Dialect.SPARK));
+        spark.run(SqlBackend.lower(plan, Dialect.SPARK));
         return LocalSpark.readLines(dir.resolve("out")).stream().filter(l -> !l.equals("id")).sorted().toList();
     }
 
@@ -87,9 +87,42 @@ class SemanticsParityTest {
         Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", true, List.of("id", "q"));
         Plan plan = new Plan(Plan.CURRENT_VERSION, "t", List.of(source(in), calc, sink),
                 List.of(Edge.of("in", "c"), Edge.of("c", "out")));
-        spark.run(SparkSqlBackend.lower(plan, Dialect.SPARK));
+        spark.run(SqlBackend.lower(plan, Dialect.SPARK));
         List<String> lines = LocalSpark.readLines(dir.resolve("out")).stream()
                 .filter(l -> !l.equals("id,q")).sorted().toList();
         assertEquals(List.of("1,3", "2,-3", "3,"), lines);
+    }
+
+    private static List<String> stringFilter(Path dir, Expr condition) throws IOException {
+        Files.createDirectories(dir);
+        Path in = dir.resolve("in.csv");
+        Files.writeString(in, "id,name\n1,apple\n2,Banana\n3,cherry pie\n4,\n");
+        Node.CsvSource src = new Node.CsvSource("in", in.toString(), ",", "\"", true, List.of(
+                new Node.CsvField("id", DataType.INTEGER, null, Node.Trim.NONE),
+                new Node.CsvField("name", DataType.STRING, null, Node.Trim.NONE)));
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", true, List.of("id"));
+        Plan plan = new Plan(Plan.CURRENT_VERSION, "t",
+                List.of(src, new Node.Filter("f", condition), sink),
+                List.of(Edge.of("in", "f"), new Edge("f", Edge.TRUE, "out", Edge.IN)));
+        spark.run(SqlBackend.lower(plan, Dialect.SPARK));
+        return LocalSpark.readLines(dir.resolve("out")).stream().filter(l -> !l.equals("id")).sorted().toList();
+    }
+
+    private static Expr str(Expr.StrOp op, String right) {
+        return new Expr.StrTest(op, new Expr.Col("name"), new Expr.Lit(DataType.STRING, right));
+    }
+
+    @Test
+    void stringTestsAreFalseForNull(@TempDir Path dir) throws IOException {
+        assertEquals(List.of("2"), stringFilter(dir.resolve("c"), str(Expr.StrOp.CONTAINS, "an")));
+        assertEquals(List.of("3"), stringFilter(dir.resolve("s"), str(Expr.StrOp.STARTS_WITH, "ch")));
+        assertEquals(List.of("3"), stringFilter(dir.resolve("e"), str(Expr.StrOp.ENDS_WITH, "ie")));
+        assertEquals(List.of("1"), stringFilter(dir.resolve("r"), str(Expr.StrOp.REGEXP, "a.*e")));
+        assertEquals(List.of("2"), stringFilter(dir.resolve("l1"), str(Expr.StrOp.LIKE, "Ban%")));
+        assertEquals(List.of("3"), stringFilter(dir.resolve("l2"), str(Expr.StrOp.LIKE, "c?erry%")));
+        assertEquals(List.of("1", "3"), stringFilter(dir.resolve("in"),
+                new Expr.InList(new Expr.Col("name"), List.of("apple", "cherry pie"))));
+        assertEquals(List.of("1", "2", "4"), stringFilter(dir.resolve("nc"),
+                new Expr.Not(str(Expr.StrOp.CONTAINS, "cherry"))));
     }
 }

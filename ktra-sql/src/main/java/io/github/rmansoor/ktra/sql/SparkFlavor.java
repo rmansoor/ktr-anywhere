@@ -1,0 +1,146 @@
+package io.github.rmansoor.ktra.sql;
+
+import io.github.rmansoor.ktra.ir.DataType;
+import io.github.rmansoor.ktra.ir.Diagnostic;
+import io.github.rmansoor.ktra.ir.Field;
+import io.github.rmansoor.ktra.ir.Node;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/** Spark SQL, with the Databricks and open source variants. */
+final class SparkFlavor implements Flavor {
+
+    private final Dialect dialect;
+
+    SparkFlavor(Dialect dialect) {
+        this.dialect = dialect;
+    }
+
+    /** Backslash escapes, because Spark reads two adjacent quoted strings as one string. */
+    @Override
+    public String str(String s) {
+        StringBuilder sb = new StringBuilder("'");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '\'' -> sb.append("\\'");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                case '\0' -> sb.append("\\0");
+                default -> sb.append(c);
+            }
+        }
+        return sb.append('\'').toString();
+    }
+
+    @Override
+    public String type(DataType t) {
+        return switch (t) {
+            case STRING -> "STRING";
+            case INTEGER -> "BIGINT";
+            case NUMBER -> "DOUBLE";
+            case BIGNUMBER -> "DECIMAL(38,18)";
+            case BOOLEAN -> "BOOLEAN";
+            case DATE -> "TIMESTAMP";
+        };
+    }
+
+    @Override
+    public String nullSafeEq(String a, String b) {
+        return "(" + a + " <=> " + b + ")";
+    }
+
+    @Override
+    public String intDiv(String a, String b) {
+        return "(" + a + " DIV " + b + ")";
+    }
+
+    @Override
+    public String contains(String text, String part) {
+        return "contains(" + text + ", " + part + ")";
+    }
+
+    @Override
+    public String startsWith(String text, String part) {
+        return "startswith(" + text + ", " + part + ")";
+    }
+
+    @Override
+    public String endsWith(String text, String part) {
+        return "endswith(" + text + ", " + part + ")";
+    }
+
+    @Override
+    public String fullMatch(String text, String regexExpr) {
+        return "(" + text + " RLIKE CONCAT('^(?:', " + regexExpr + ", ')$'))";
+    }
+
+    @Override
+    public String trim(Node.Trim mode, String col) {
+        return switch (mode) {
+            case LEFT -> "ltrim(" + col + ")";
+            case RIGHT -> "rtrim(" + col + ")";
+            case BOTH -> "trim(" + col + ")";
+            case NONE -> col;
+        };
+    }
+
+    @Override
+    public String toTimestamp(String text, String javaPattern) {
+        return "to_timestamp(" + text + ", " + str(javaPattern) + ")";
+    }
+
+    @Override
+    public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
+        String ddl = s.fields().stream().map(f -> Sql.q(f.name()) + " STRING").collect(Collectors.joining(", "));
+        String enclosure = s.enclosure() == null ? "" : s.enclosure();
+        List<String> opts = new ArrayList<>();
+        if (dialect == Dialect.DATABRICKS) {
+            opts.add("format => 'csv'");
+            opts.add("schema => " + str(ddl));
+            opts.add("header => '" + s.header() + "'");
+            opts.add("sep => " + str(s.delimiter()));
+            opts.add("quote => " + str(enclosure));
+            if (!enclosure.isEmpty()) {
+                opts.add("escape => " + str(enclosure));
+            }
+            return "read_files(" + str(s.path()) + ", " + String.join(", ", opts) + ")";
+        }
+        String view = Sql.q("src_" + viewName);
+        opts.add("path " + str(s.path()));
+        opts.add("header '" + s.header() + "'");
+        opts.add("sep " + str(s.delimiter()));
+        opts.add("quote " + str(enclosure));
+        if (!enclosure.isEmpty()) {
+            opts.add("escape " + str(enclosure));
+        }
+        setup.add("CREATE OR REPLACE TEMPORARY VIEW " + view + " (" + ddl + ") USING csv OPTIONS ("
+                + String.join(", ", opts) + ")");
+        return view;
+    }
+
+    @Override
+    public String sinkStatement(Node.TextSink sink, String sinkName, String ctes, String input,
+                                List<Field> inSchema, List<Node.SortKey> order, List<String> setup,
+                                List<Diagnostic> diagnostics) {
+        String enclosure = sink.enclosure() == null ? "" : sink.enclosure();
+        List<String> opts = new ArrayList<>();
+        opts.add("header '" + sink.header() + "'");
+        opts.add("sep " + str(sink.delimiter()));
+        opts.add("quote " + str(enclosure));
+        if (!enclosure.isEmpty()) {
+            opts.add("escape " + str(enclosure));
+        }
+        opts.add("emptyValue ''");
+        opts.add("nullValue ''");
+        return "INSERT OVERWRITE DIRECTORY " + str(sink.path()) + " USING csv OPTIONS ("
+                + String.join(", ", opts) + ")\n"
+                + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
+                + "SELECT " + String.join(", ", SinkSql.selectList(sink, inSchema, this))
+                + " FROM " + Sql.q(input) + " s" + SinkSql.orderBy(order, inSchema);
+    }
+}

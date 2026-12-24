@@ -3,9 +3,9 @@ package io.github.rmansoor.ktra.parity;
 import io.github.rmansoor.ktra.compiler.CompileResult;
 import io.github.rmansoor.ktra.compiler.KtrCompiler;
 import io.github.rmansoor.ktra.ir.Plan;
-import io.github.rmansoor.ktra.spark.Dialect;
-import io.github.rmansoor.ktra.spark.SparkSqlBackend;
-import io.github.rmansoor.ktra.spark.SqlProgram;
+import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.SqlBackend;
+import io.github.rmansoor.ktra.sql.SqlProgram;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Runs the example transformations through the compiler and the Spark SQL backend on a local Spark, and compares the
  * files with the expected output in {@code examples/*}{@code /expected}.
  *
- * <p>The expected files were worked out by hand from the input data and the documented Kettle rules. They are not
- * yet produced by a Kettle run.
+ * <p>Unless examples/NAME/kettle exists, the expected files were worked out by hand from the input data and the
+ * Kettle source. Run scripts/kettle-goldens.sh to replace them with real Kettle output.
  */
 class ExamplesParityTest {
 
@@ -57,11 +57,20 @@ class ExamplesParityTest {
         CompileResult r = KtrCompiler.compile(dir.resolve(ktr), Map.of(
                 "INPUT_DIR", dir.toString(), "OUTPUT_DIR", OUT.resolve(example).toString()));
         Plan plan = r.planOrThrow();
-        SqlProgram program = SparkSqlBackend.lower(plan, Dialect.SPARK);
+        SqlProgram program = SqlBackend.lower(plan, Dialect.SPARK);
         spark.run(program);
     }
 
+    /**
+     * The expected lines. A file written by a real Kettle run (examples/NAME/kettle/FILE.txt, made by
+     * scripts/kettle-goldens.sh) wins over the hand-written one in examples/NAME/expected/FILE.csv.
+     */
     private static List<String> expected(String example, String file) throws IOException {
+        Path kettle = EXAMPLES.resolve(example).resolve("kettle")
+                .resolve(file.replaceFirst("\\.csv$", ".txt"));
+        if (Files.exists(kettle)) {
+            return Files.readAllLines(kettle);
+        }
         return Files.readAllLines(EXAMPLES.resolve(example).resolve("expected").resolve(file));
     }
 

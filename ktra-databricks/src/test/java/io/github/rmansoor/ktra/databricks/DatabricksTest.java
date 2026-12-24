@@ -1,7 +1,7 @@
 package io.github.rmansoor.ktra.databricks;
 
-import io.github.rmansoor.ktra.spark.Dialect;
-import io.github.rmansoor.ktra.spark.SqlProgram;
+import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.SqlProgram;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

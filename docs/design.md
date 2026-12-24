@@ -65,17 +65,21 @@ compression, collation sort, a decimal symbol other than `.`, and so on).
 - The workspace URL must be `https`, with no user info, path or query.
 - `.ktr` XML is parsed with DOCTYPE and external entities disabled.
 
-## Flink (next)
+## Flink
 
-The plan already separates the relational part from the sinks. A Flink backend lowers it to Flink SQL.
+Flink is a dialect of the same SQL lowering. The plan, the CTEs and the Kettle rules are shared. Only the differences
+are in `FlinkFlavor`: string escaping, `IS NOT DISTINCT FROM` for null-safe equality, `POSITION` and `RIGHT` for
+contains and ends-with, `TO_DATE` for date patterns that have no time part, and DDL for sources and sinks, because Flink
+reads and writes files through tables.
 
-Batch: bounded sources and the batch runtime mode. Flink's CSV format has no header-skip option, so files with a header
-need a workaround or a different connector. This is checked before the backend is written.
+Batch runs today. It needs Flink 2.4 or later, the first release with `csv.ignore-first-line`. Flink's CSV writer cannot
+write a header and quotes more eagerly than Kettle. Both are reported or documented. A global sort keeps its order by
+writing with one sink task.
 
-Streaming: needs a rule for every step on unbounded input. Row-wise steps stream. Group By and Merge Join need a
-window or state time-to-live. Sort is batch-only. These rules go into the plan before any streaming backend, so that
-`ktra check` can say "this step cannot stream" up front. Delivery guarantees (at-least-once, exactly-once) depend on the
-source and sink and are shown in the same report.
+Streaming is not built. It needs a rule for every step on unbounded input. Row-wise steps stream. Group By and Merge Join
+need a window or state time-to-live. Sort is batch-only. These rules go into the plan before any streaming backend, so
+that `ktra check` can say "this step cannot stream" up front. Delivery guarantees (at-least-once, exactly-once) depend
+on the source and sink and are shown in the same report.
 
 ## Open questions
 

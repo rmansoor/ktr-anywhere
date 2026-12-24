@@ -1,7 +1,7 @@
 package io.github.rmansoor.ktra.databricks;
 
-import io.github.rmansoor.ktra.spark.Dialect;
-import io.github.rmansoor.ktra.spark.SqlProgram;
+import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.SqlProgram;
 
 import java.io.IOException;
 import java.time.Duration;

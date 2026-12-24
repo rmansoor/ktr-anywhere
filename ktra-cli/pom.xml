@@ -19,7 +19,7 @@
     </dependency>
     <dependency>
       <groupId>io.github.rmansoor.ktra</groupId>
-      <artifactId>ktra-spark</artifactId>
+      <artifactId>ktra-sql</artifactId>
     </dependency>
     <dependency>
       <groupId>io.github.rmansoor.ktra</groupId>

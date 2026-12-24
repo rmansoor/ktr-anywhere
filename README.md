@@ -15,10 +15,11 @@ Early. What works today, and how it was checked:
 | Part | State | Checked by |
 |---|---|---|
 | `.ktr` to plan compiler | 8 step types (table below) | unit tests on two example transformations |
-| Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations run on a local Apache Spark 4.0.1 and match the expected files |
+| Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | written | unit tests against a local fake workspace. **Not yet run against a real workspace** |
-| Flink backend (batch and streaming) | not started | |
-| Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source, not produced by a Kettle run |
+| Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
+| Flink streaming | not started | |
+| Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
 
 ## Quick start
 
@@ -29,6 +30,7 @@ mvn -B verify
 java -jar ktra-cli/target/ktra.jar check examples/orders/orders.ktr
 java -jar ktra-cli/target/ktra.jar sql   examples/orders/orders.ktr \
      -P INPUT_DIR=/Volumes/main/etl/raw -P OUTPUT_DIR=/Volumes/main/etl/out
+java -jar ktra-cli/target/ktra.jar sql   examples/orders/orders.ktr --dialect flink
 ```
 
 Run on a Databricks SQL warehouse (serverless works). Credentials are read from the environment or a file,
@@ -48,11 +50,11 @@ java -jar ktra-cli/target/ktra.jar run examples/orders/orders.ktr \
 flowchart LR
   KTR[".ktr file"] --> C["ktra-compiler<br/>parse, check, report"]
   C --> P["Plan (ktra-ir)<br/>typed graph + JSON"]
-  P --> S["ktra-spark<br/>Spark SQL, one statement per output"]
-  P -.next.-> F["Flink backend<br/>Flink SQL / Table API"]
+  P --> S["ktra-sql<br/>Spark SQL, one statement per output"]
+  P --> F["ktra-sql Flink dialect<br/>Flink SQL, batch"]
   S --> D["ktra-databricks<br/>Statement Execution API"]
   D --> W[("Serverless SQL warehouse<br/>Unity Catalog volumes")]
-  S --> L["local Spark<br/>(parity tests)"]
+  S --> L["local Spark and local Flink<br/>(parity tests)"]
 ```
 
 Why SQL and not a Spark application: serverless compute does not let you install jars or run your own JVM code on
@@ -94,15 +96,18 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 - Kettle's Group By and Merge Join expect sorted input and misbehave without it. This engine groups and joins
   correctly either way, so results can differ from a Kettle run that had unsorted input.
-- Output is a directory of part files, each with its own header line.
+- Output is a directory of part files. On Spark each part has its own header line. Flink's CSV writer cannot write a
+  header at all, so a header is left out and `ktra` warns.
+- Flink's CSV writer puts quotes around every value that contains a space or another special character. Kettle quotes
+  only when it must. The data is the same CSV, the bytes differ.
 - Text encoding is UTF-8 and line ends are LF.
 - Number formats and locale-specific decimal symbols are not supported. A decimal symbol other than `.` is an error.
 
 ## Roadmap
 
 1. Run against a real Databricks serverless warehouse and record the result.
-2. Real Kettle goldens: produce the expected files with Kettle itself and compare.
-3. Flink backend, batch first, then streaming with checkpoints.
+2. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
+3. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
 4. More steps: Text File Input, Table Input and Output, Value Mapper, String Operations, Append Streams.
 5. Delta table input and output.
 
@@ -112,10 +117,12 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 |---|---|
 | `ktra-ir` | plan model, expression model, schema inference, JSON |
 | `ktra-compiler` | `.ktr` reader and step converters. No Kettle dependency |
-| `ktra-spark` | plan to Spark SQL |
+| `ktra-sql` | plan to SQL: Databricks, Spark and Flink dialects |
 | `ktra-databricks` | SQL warehouse client, OAuth, program runner |
 | `ktra-cli` | `ktra` command |
-| `ktra-parity` | runs the examples on a local Spark and checks the output |
+| `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
+| `ktra-parity-flink` | the same on a local Flink |
+| `scripts` | `kettle-goldens.sh`: produce expected output with a real Kettle |
 | `examples` | sample transformations, data and expected output |
 
 ## License

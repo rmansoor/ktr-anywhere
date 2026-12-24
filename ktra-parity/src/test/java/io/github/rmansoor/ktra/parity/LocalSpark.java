@@ -1,6 +1,6 @@
 package io.github.rmansoor.ktra.parity;
 
-import io.github.rmansoor.ktra.spark.SqlProgram;
+import io.github.rmansoor.ktra.sql.SqlProgram;
 import org.apache.spark.sql.SparkSession;
 
 import java.io.IOException;

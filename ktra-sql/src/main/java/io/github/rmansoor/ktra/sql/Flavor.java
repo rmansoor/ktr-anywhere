@@ -1,0 +1,48 @@
+package io.github.rmansoor.ktra.sql;
+
+import io.github.rmansoor.ktra.ir.DataType;
+import io.github.rmansoor.ktra.ir.Diagnostic;
+import io.github.rmansoor.ktra.ir.Field;
+import io.github.rmansoor.ktra.ir.Node;
+
+import java.util.List;
+
+/** The parts of the SQL that differ between engines. Everything else is shared in {@link Lowering}. */
+interface Flavor {
+
+    /** A string literal. */
+    String str(String s);
+
+    String type(DataType t);
+
+    /** {@code a} equals {@code b}, where NULL equals NULL. */
+    String nullSafeEq(String a, String b);
+
+    /** Integer division that truncates toward zero. */
+    String intDiv(String a, String b);
+
+    String contains(String text, String part);
+
+    String startsWith(String text, String part);
+
+    String endsWith(String text, String part);
+
+    /** True when the whole text matches the regular expression. NULL input gives NULL. */
+    String fullMatch(String text, String regexExpr);
+
+    String trim(Node.Trim mode, String col);
+
+    String toTimestamp(String text, String javaPattern);
+
+    /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
+    String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
+
+    /**
+     * The statement that writes a sink.
+     *
+     * @param sinkName name that is unique in the plan, for DDL
+     * @param setup    receives DDL that must run before the statement
+     */
+    String sinkStatement(Node.TextSink sink, String sinkName, String ctes, String input, List<Field> inSchema,
+                         List<Node.SortKey> order, List<String> setup, List<Diagnostic> diagnostics);
+}
