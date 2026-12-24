@@ -38,7 +38,15 @@ public final class KtrCompiler {
     public static CompileResult compile(Path ktr, Map<String, String> parameters, CompileOptions options)
             throws IOException {
         try (InputStream in = Files.newInputStream(ktr)) {
-            return compile(in, ktr.getFileName().toString().replaceFirst("\\.ktr$", ""), parameters, options);
+            Document doc;
+            try {
+                doc = Xml.parse(in);
+            } catch (Exception e) {
+                return new CompileResult(null,
+                        List.of(Diagnostic.error(null, "Cannot read the transformation XML: " + e.getMessage())));
+            }
+            return new Run(doc.getDocumentElement(), ktr.getFileName().toString().replaceFirst("\\.ktr$", ""),
+                    parameters, options, ktr.toAbsolutePath().getParent()).execute();
         }
     }
 
@@ -66,7 +74,7 @@ public final class KtrCompiler {
             return new CompileResult(null,
                     List.of(Diagnostic.error(null, "Cannot read the transformation XML: " + e.getMessage())));
         }
-        return new Run(doc.getDocumentElement(), fallbackName, parameters, options).execute();
+        return new Run(doc.getDocumentElement(), fallbackName, parameters, options, null).execute();
     }
 
     /** A step as read from the file. */
@@ -80,22 +88,67 @@ public final class KtrCompiler {
         private final List<Diagnostic> diags = new ArrayList<>();
         private final Map<String, StepInfo> steps = new LinkedHashMap<>();
         private final CompileOptions options;
+        /** The folder of the transformation file, or null when it was read from a stream. */
+        private final Path baseDir;
+        /** True for a sub-transformation of a Kafka consumer. Its input step is replaced by the Kafka source. */
+        private final boolean isSub;
+        private final int depth;
         private Vars vars;
+        private String subInputStep;
 
-        Run(Element root, String fallbackName, Map<String, String> parameters, CompileOptions options) {
+        Run(Element root, String fallbackName, Map<String, String> parameters, CompileOptions options, Path baseDir) {
+            this(root, fallbackName, parameters, options, baseDir, false, 0);
+        }
+
+        Run(Element root, String fallbackName, Map<String, String> parameters, CompileOptions options, Path baseDir,
+            boolean isSub, int depth) {
             this.root = root;
             this.fallbackName = fallbackName;
             this.parameters = parameters;
             this.options = options;
+            this.baseDir = baseDir;
+            this.isSub = isSub;
+            this.depth = depth;
+        }
+
+        /** The nodes and edges, before the plan is checked as a whole. */
+        private record Partial(String name, List<Node> nodes, List<Edge> edges) {
         }
 
         CompileResult execute() {
+            Partial p = partial();
+            if (p == null) {
+                return new CompileResult(null, diags);
+            }
+            for (String v : vars.unresolved()) {
+                diags.add(Diagnostic.warn(null, "Variable '" + v + "' is not defined and was left as written. "
+                        + "Pass it with a parameter"));
+            }
+            if (diags.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) {
+                return new CompileResult(null, diags);
+            }
+            Plan plan = new Plan(Plan.CURRENT_VERSION, p.name(), p.nodes(), p.edges());
+            try {
+                SchemaInference.infer(plan);
+            } catch (PlanException e) {
+                diags.add(Diagnostic.error(null, e.getMessage()));
+                return new CompileResult(null, diags);
+            }
+            return new CompileResult(plan, diags);
+        }
+
+        /** Reads the steps and hops. Returns null when the file is not a transformation. */
+        private Partial partial() {
             if (!"transformation".equals(root.getTagName())) {
                 diags.add(Diagnostic.error(null, "The file is not a transformation (root element <"
                         + root.getTagName() + ">)"));
-                return new CompileResult(null, diags);
+                return null;
             }
             Map<String, String> values = new HashMap<>();
+            if (baseDir != null) {
+                values.put("Internal.Entry.Current.Directory", baseDir.toString());
+                values.put("Internal.Transformation.Filename.Directory", baseDir.toString());
+            }
             Element params = Xml.child(root, "parameters");
             for (Element p : Xml.children(params, "parameter")) {
                 String name = Xml.text(p, "name");
@@ -126,38 +179,118 @@ public final class KtrCompiler {
 
             Steps converter = new Steps(vars, diags, steps, options, TableSteps.connections(root));
             List<Node> nodes = new ArrayList<>();
+            List<Edge> extraEdges = new ArrayList<>();
             Map<String, Node> converted = new HashMap<>();
+            /** For a Kafka consumer: the node inside its sub-transformation that the following hops start from. */
+            Map<String, String> exit = new HashMap<>();
             for (StepInfo s : steps.values()) {
-                Node n = converter.convert(s);
+                Node n;
+                if (isSub && (s.type().equals("RowsFromResult") || s.type().equals("RecordsFromStream"))) {
+                    if (subInputStep != null) {
+                        diags.add(Diagnostic.error(s.name(), "The sub-transformation has more than one step that "
+                                + "gets the rows of the stream. Only one is supported"));
+                    }
+                    subInputStep = s.name();
+                    n = new Node.Select(s.name(), List.of(), List.of(), true);
+                } else if (s.type().equals("KafkaConsumerInput")) {
+                    n = converter.convert(s);
+                    if (n instanceof Node.KafkaSource source) {
+                        inlineSubTransformation(s, source, nodes, extraEdges, converted, exit);
+                    }
+                } else {
+                    n = converter.convert(s);
+                }
                 if (n != null) {
                     nodes.add(n);
                     converted.put(s.name(), n);
                 }
             }
-
-            List<Edge> edges = buildEdges(converted);
-            for (String v : vars.unresolved()) {
-                diags.add(Diagnostic.warn(null, "Variable '" + v + "' is not defined and was left as written. "
-                        + "Pass it with a parameter"));
+            if (isSub && subInputStep == null) {
+                diags.add(Diagnostic.error(null, "The sub-transformation has no 'Get rows from result' or 'Get "
+                        + "records from stream' step, so it cannot receive the Kafka messages"));
             }
 
-            if (diags.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) {
-                return new CompileResult(null, diags);
+            List<Edge> edges = buildEdges(converted, exit);
+            edges.addAll(extraEdges);
+            return new Partial(nameOf(), nodes, edges);
+        }
+
+        private String nameOf() {
+            Element info = Xml.child(root, "info");
+            String name = info == null ? null : Xml.text(info, "name");
+            return Xml.isBlank(name) ? fallbackName : name;
+        }
+
+        /**
+         * A Kafka consumer hands its messages to a sub-transformation. The sub-transformation is read here and its
+         * steps become part of this plan. Its input step receives the Kafka rows, and the rows that leave the
+         * consumer come from the step named in SUB_STEP.
+         */
+        private void inlineSubTransformation(StepInfo s, Node.KafkaSource source, List<Node> nodes,
+                                             List<Edge> extraEdges, Map<String, Node> converted,
+                                             Map<String, String> exit) {
+            String raw = vars.apply(Xml.text(s.el(), "transformationPath"));
+            if (Xml.isBlank(raw)) {
+                diags.add(Diagnostic.error(s.name(), "The Kafka consumer has no transformation to run on the "
+                        + "messages"));
+                return;
             }
-            Plan plan = new Plan(Plan.CURRENT_VERSION, name, nodes, edges);
-            try {
-                SchemaInference.infer(plan);
-            } catch (PlanException e) {
-                diags.add(Diagnostic.error(null, e.getMessage()));
-                return new CompileResult(null, diags);
+            if (raw.contains("${") || raw.contains("%%")) {
+                diags.add(Diagnostic.error(s.name(), "The path of the sub-transformation, '" + raw + "', has a "
+                        + "variable that is not defined"));
+                return;
             }
-            return new CompileResult(plan, diags);
+            if (depth >= 3) {
+                diags.add(Diagnostic.error(s.name(), "Sub-transformations are nested too deeply"));
+                return;
+            }
+            Path file = Path.of(raw);
+            if (!file.isAbsolute() && baseDir != null) {
+                file = baseDir.resolve(file).normalize();
+            }
+            Document doc;
+            try (InputStream in = Files.newInputStream(file)) {
+                doc = Xml.parse(in);
+            } catch (Exception e) {
+                diags.add(Diagnostic.error(s.name(), "Cannot read the sub-transformation '" + file + "': "
+                        + e.getMessage()));
+                return;
+            }
+            Run sub = new Run(doc.getDocumentElement(), file.getFileName().toString(), parameters, options,
+                    file.toAbsolutePath().getParent(), true, depth + 1);
+            Partial sp = sub.partial();
+            diags.addAll(sub.diags);
+            sub.vars.unresolved().forEach(v -> diags.add(Diagnostic.warn(s.name(), "Variable '" + v
+                    + "' in the sub-transformation is not defined")));
+            if (sp == null || sub.subInputStep == null) {
+                return;
+            }
+            for (Node n : sp.nodes()) {
+                if (steps.containsKey(n.id()) || n.id().equals(source.id())) {
+                    diags.add(Diagnostic.error(s.name(), "The step name '" + n.id() + "' is used in the "
+                            + "transformation and in its sub-transformation. Rename one of them"));
+                    return;
+                }
+            }
+            nodes.addAll(sp.nodes());
+            sp.nodes().forEach(n -> converted.put(n.id(), n));
+            extraEdges.addAll(sp.edges());
+            extraEdges.add(new Edge(source.id(), Edge.OUT, sub.subInputStep, Edge.IN));
+            String subStep = Xml.text(s.el(), "SUB_STEP", "").trim();
+            if (!subStep.isEmpty()) {
+                if (!converted.containsKey(subStep) || !sp.nodes().stream().anyMatch(n -> n.id().equals(subStep))) {
+                    diags.add(Diagnostic.error(s.name(), "The result step '" + subStep + "' is not a step of the "
+                            + "sub-transformation"));
+                    return;
+                }
+                exit.put(s.name(), subStep);
+            }
         }
 
         private record Hop(String from, String to) {
         }
 
-        private List<Edge> buildEdges(Map<String, Node> converted) {
+        private List<Edge> buildEdges(Map<String, Node> converted, Map<String, String> exit) {
             List<Hop> hops = new ArrayList<>();
             Element order = Xml.child(root, "order");
             for (Element h : Xml.children(order, "hop")) {
@@ -184,12 +317,24 @@ public final class KtrCompiler {
 
             List<Edge> edges = new ArrayList<>();
             for (Hop h : hops) {
-                Node from = converted.get(h.from());
+                String fromId = exit.getOrDefault(h.from(), h.from());
+                Node from = converted.get(fromId);
                 Node to = converted.get(h.to());
                 if (from == null || to == null) {
                     continue; // the unsupported step has its own error
                 }
                 StepInfo fromInfo = steps.get(h.from());
+                if (from instanceof Node.KafkaSource) {
+                    diags.add(Diagnostic.error(h.from(), "No rows leave this Kafka consumer, because it has no result "
+                            + "step. Set the result step of the consumer to a step of its sub-transformation"));
+                    continue;
+                }
+                if (!fromId.equals(h.from()) && (from instanceof Node.Filter || from instanceof Node.Switch
+                        || from instanceof Node.Sink)) {
+                    diags.add(Diagnostic.error(h.from(), "The result step '" + fromId + "' of the consumer must be a "
+                            + "step with one output"));
+                    continue;
+                }
                 if (from instanceof Node.Sink) {
                     diags.add(Diagnostic.error(h.from(), "An output step with an outgoing hop is not supported"));
                     continue;
@@ -255,7 +400,7 @@ public final class KtrCompiler {
                             + "several steps is not supported yet"));
                     continue;
                 }
-                edges.add(new Edge(h.from(), fromPort, h.to(), toPort));
+                edges.add(new Edge(fromId, fromPort, h.to(), toPort));
             }
             return edges;
         }

@@ -347,4 +347,82 @@ class KtrCompilerTest {
                 Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
                 .anyMatch(d -> d.message().contains("each row")));
     }
+
+    @Test
+    void kafkaExampleInlinesTheSubTransformationAndStartsHopsFromItsResultStep() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("kafka/kafka.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Plan plan = r.plan();
+        Node.KafkaSource src = (Node.KafkaSource) plan.node("Kafka Consumer");
+        assertEquals(List.of("ktra_in"), src.topics());
+        assertEquals("ktra-example", src.groupId());
+        assertEquals("earliest", src.offsetReset());
+        assertEquals("localhost:9092", src.bootstrapServers());
+        assertTrue(plan.edges().contains(new Edge("Kafka Consumer", Edge.OUT, "Get rows from result", Edge.IN)));
+        assertTrue(plan.edges().contains(new Edge("Upper", Edge.OUT, "Kafka Producer", Edge.IN)));
+        assertTrue(plan.edges().contains(new Edge("Upper", Edge.OUT, "File", Edge.IN)));
+        assertEquals(List.of(new Field("Key", DataType.STRING), new Field("Message", DataType.STRING),
+                new Field("Topic", DataType.STRING), new Field("Partition", DataType.INTEGER),
+                new Field("Offset", DataType.INTEGER), new Field("Timestamp", DataType.INTEGER)),
+                SchemaInference.infer(plan).get("File"));
+        Node.KafkaSink sink = (Node.KafkaSink) plan.node("Kafka Producer");
+        assertEquals("ktra_out", sink.topic());
+        assertEquals("Key", sink.keyField());
+    }
+
+    private static String kafkaParent(String consumerExtras, String order) {
+        return "<transformation><order>" + order + "</order>"
+                + "<step><name>Consumer</name><type>KafkaConsumerInput</type><distribute>N</distribute>"
+                + "<topic>t</topic><consumerGroup>g</consumerGroup>"
+                + "<transformationPath>sub.ktr</transformationPath><connectionType>DIRECT</connectionType>"
+                + "<directBootstrapServers>localhost:9092</directBootstrapServers>"
+                + "<OutputField kafkaName=\"message\" type=\"String\">Message</OutputField>" + consumerExtras
+                + "</step>"
+                + "<step><name>Out</name><type>TextFileOutput</type><file><name>/o</name></file></step>"
+                + "</transformation>";
+    }
+
+    private static String kafkaSub(String secondStepName) {
+        return "<transformation><order><hop><from>In</from><to>" + secondStepName
+                + "</to><enabled>Y</enabled></hop></order>"
+                + "<step><name>In</name><type>RowsFromResult</type></step>"
+                + "<step><name>" + secondStepName + "</name><type>Dummy</type></step></transformation>";
+    }
+
+    private static List<Diagnostic> kafkaErrors(java.nio.file.Path dir, String parent, String sub) throws IOException {
+        java.nio.file.Files.writeString(dir.resolve("sub.ktr"), sub);
+        java.nio.file.Path p = dir.resolve("parent.ktr");
+        java.nio.file.Files.writeString(p, parent);
+        return KtrCompiler.compile(p, Map.of()).diagnostics().stream()
+                .filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
+    }
+
+    @Test
+    void kafkaConsumerProblemsAreReportedWithTheirReason(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws IOException {
+        String hop = "<hop><from>Consumer</from><to>Out</to><enabled>Y</enabled></hop>";
+        // No result step, but a hop leaves the consumer.
+        assertTrue(kafkaErrors(dir, kafkaParent("", hop), kafkaSub("Dummy")).toString().contains("no result"));
+        // A step name that is used in both files.
+        assertTrue(kafkaErrors(dir, kafkaParent("<SUB_STEP>Out</SUB_STEP>", hop), kafkaSub("Out")).toString()
+                .contains("used in the transformation and in its sub-transformation"));
+        // Security settings are not supported.
+        String sasl = "<advancedConfig><option property=\"sasl.jaas.config\" value=\"x\"/></advancedConfig>"
+                + "<SUB_STEP>Dummy</SUB_STEP>";
+        List<Diagnostic> e = kafkaErrors(dir, kafkaParent(sasl, hop), kafkaSub("Dummy"));
+        assertTrue(e.toString().contains("sasl.jaas.config") && e.toString().contains("not supported"), e.toString());
+        // A binary message is not supported.
+        String binary = kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop).replace("type=\"String\">Message",
+                "type=\"Binary\">Message");
+        assertTrue(kafkaErrors(dir, binary, kafkaSub("Dummy")).toString().contains("Binary"));
+        // A named cluster is not supported.
+        String cluster = kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop).replace("DIRECT", "CLUSTER");
+        assertTrue(kafkaErrors(dir, cluster, kafkaSub("Dummy")).toString().contains("named cluster"));
+        // A sub-transformation without an input step.
+        String noInput = "<transformation><step><name>Dummy</name><type>Dummy</type></step></transformation>";
+        assertTrue(kafkaErrors(dir, kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop), noInput).toString()
+                .contains("Get rows from result"));
+        // The valid combination compiles.
+        assertTrue(kafkaErrors(dir, kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop), kafkaSub("Dummy")).isEmpty());
+    }
 }

@@ -79,6 +79,8 @@ public final class SqlBackend {
             String sql = switch (sink) {
                 case Node.TextSink text -> flavor.sinkStatement(text, lowering.name(sink), withClause,
                         lowering.ref(in), inSchema, order, setup, diags);
+                case Node.KafkaSink kafka -> flavor.kafkaSinkStatement(kafka, lowering.name(sink), withClause,
+                        lowering.ref(in), inSchema, setup);
                 case Node.TableSink table -> {
                     if (!flavor.supportsTables()) {
                         throw new io.github.rmansoor.ktra.ir.PlanException(sink.id()
@@ -90,7 +92,22 @@ public final class SqlBackend {
             statements.add(new SqlProgram.SinkStatement(sink.id(), sql));
         }
         checkPaths(plan, dialect, diags);
+        if (options.mode() == Mode.STREAMING && statements.size() > 1) {
+            statements = List.of(oneJob(statements));
+        }
         return new SqlProgram(dialect, dedupe(setup), statements, diags);
+    }
+
+    /**
+     * All outputs of a streaming program as one Flink job. Separate jobs would each read the sources on their own, and
+     * several jobs that read one Kafka topic with the same group would overwrite each other's committed offsets.
+     */
+    private static SqlProgram.SinkStatement oneJob(List<SqlProgram.SinkStatement> statements) {
+        String ids = statements.stream().map(SqlProgram.SinkStatement::sinkId)
+                .collect(java.util.stream.Collectors.joining(", "));
+        String body = statements.stream().map(s -> s.sql() + ";")
+                .collect(java.util.stream.Collectors.joining("\n", "EXECUTE STATEMENT SET\nBEGIN\n", "\nEND"));
+        return new SqlProgram.SinkStatement(ids, body);
     }
 
     private static List<String> dedupe(List<String> setup) {

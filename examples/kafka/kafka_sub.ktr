@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>kafka_upper_sub</name>
+    <description>Runs on the messages of the Kafka consumer.</description>
+  </info>
+  <order>
+    <hop><from>Get rows from result</from><to>Upper</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Get rows from result</name>
+    <type>RowsFromResult</type>
+    <fields>
+      <field><name>Key</name><type>String</type></field>
+      <field><name>Message</name><type>String</type></field>
+    </fields>
+  </step>
+  <step>
+    <name>Upper</name>
+    <type>StringOperations</type>
+    <fields>
+      <field>
+        <in_stream_name>Message</in_stream_name>
+        <out_stream_name/>
+        <trim_type>none</trim_type>
+        <lower_upper>upper</lower_upper>
+        <padding_type>none</padding_type>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+    </fields>
+  </step>
+</transformation>

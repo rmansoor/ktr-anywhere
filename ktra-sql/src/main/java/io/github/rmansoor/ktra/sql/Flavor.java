@@ -37,6 +37,13 @@ interface Flavor {
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 
+    /** The query that reads a Kafka source, with the output fields named and typed. May add DDL to {@code setup}. */
+    String kafkaSource(Node.KafkaSource source, String name, List<String> setup);
+
+    /** The statement that sends the rows of {@code input} to Kafka. May add DDL to {@code setup}. */
+    String kafkaSinkStatement(Node.KafkaSink sink, String name, String ctes, String input, List<Field> inSchema,
+                              List<String> setup);
+
     /** Whether queries on catalog tables can be run. Only the Spark SQL dialects can. */
     boolean supportsTables();
 

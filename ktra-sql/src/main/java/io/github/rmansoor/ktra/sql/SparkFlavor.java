@@ -124,6 +124,18 @@ final class SparkFlavor implements Flavor {
     }
 
     @Override
+    public String kafkaSource(Node.KafkaSource source, String name, List<String> setup) {
+        throw new io.github.rmansoor.ktra.ir.PlanException(source.id() + ": Kafka Consumer Input runs on Flink only. "
+                + "Use --target flink --mode streaming");
+    }
+
+    @Override
+    public String kafkaSinkStatement(Node.KafkaSink sink, String name, String ctes, String input,
+                                     List<Field> inSchema, List<String> setup) {
+        throw new io.github.rmansoor.ktra.ir.PlanException(sink.id() + ": Kafka Producer Output runs on Flink only");
+    }
+
+    @Override
     public boolean supportsTables() {
         return true;
     }

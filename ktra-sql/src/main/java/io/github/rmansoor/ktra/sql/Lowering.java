@@ -131,6 +131,9 @@ final class Lowering {
                 return List.of(new Cte(name, "SELECT " + cols + " FROM " + in(n, Edge.HEAD) + " UNION ALL SELECT "
                         + cols + " FROM " + in(n, Edge.TAIL)));
             }
+            case Node.KafkaSource k -> {
+                return List.of(new Cte(name, flavor.kafkaSource(k, name, setup)));
+            }
             case Node.TableSource t -> {
                 if (!flavor.supportsTables()) {
                     throw new io.github.rmansoor.ktra.ir.PlanException(n.id() + ": Table Input needs the Spark SQL "

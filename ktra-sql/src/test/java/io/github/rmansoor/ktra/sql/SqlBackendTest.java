@@ -167,4 +167,58 @@ class SqlBackendTest {
             }
         }
     }
+
+    private static Plan kafkaPlan(boolean twoSinks) {
+        Node src = new Node.KafkaSource("K", "broker:9092", List.of("in"), "grp", "earliest", List.of(
+                new Node.KafkaField("Key", Node.KafkaColumn.KEY, DataType.STRING),
+                new Node.KafkaField("Msg", Node.KafkaColumn.MESSAGE, DataType.STRING),
+                new Node.KafkaField("Part", Node.KafkaColumn.PARTITION, DataType.INTEGER),
+                new Node.KafkaField("At", Node.KafkaColumn.TIMESTAMP, DataType.INTEGER)));
+        Node kafkaOut = new Node.KafkaSink("P", "broker:9092", "out", "Key", "Msg");
+        Node fileOut = new Node.TextSink("F", "/o", ",", "\"", false, List.of());
+        if (!twoSinks) {
+            return new Plan(Plan.CURRENT_VERSION, "t", List.of(src, kafkaOut), List.of(Edge.of("K", "P")));
+        }
+        return new Plan(Plan.CURRENT_VERSION, "t", List.of(src, kafkaOut, fileOut),
+                List.of(Edge.of("K", "P"), Edge.of("K", "F")));
+    }
+
+    @Test
+    void kafkaSourceAndSinkBecomeKafkaTablesWithRawFormats() {
+        SqlProgram p = SqlBackend.lower(kafkaPlan(false), Dialect.FLINK, LowerOptions.streaming(null, null));
+        String setup = String.join("\n", p.setup());
+        assertTrue(setup.contains("'connector' = 'kafka'") && setup.contains("'topic' = 'in'"), setup);
+        assertTrue(setup.contains("'properties.group.id' = 'grp'") && setup.contains(
+                "'properties.auto.offset.reset' = 'earliest'") && setup.contains("'scan.startup.mode' = 'group-offsets'"),
+                setup);
+        assertTrue(setup.contains("'value.format' = 'raw'") && setup.contains("'key.format' = 'raw'")
+                && setup.contains("'value.fields-include' = 'EXCEPT_KEY'"), setup);
+        assertTrue(setup.contains("METADATA FROM 'partition' VIRTUAL") && setup.contains(
+                "METADATA FROM 'timestamp' VIRTUAL"), setup);
+        assertTrue(setup.contains("'sink.delivery-guarantee' = 'at-least-once'"), setup);
+        String insert = p.statements().get(0).sql();
+        // Kettle sends an empty key as no key.
+        assertTrue(insert.contains("NULLIF(`Key`, '')") && insert.startsWith("INSERT INTO "), insert);
+    }
+
+    @Test
+    void kafkaNeedsStreamingAndFlink() {
+        io.github.rmansoor.ktra.ir.PlanException batch = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> SqlBackend.lower(kafkaPlan(false), Dialect.FLINK));
+        assertTrue(batch.getMessage().contains("streaming"), batch.getMessage());
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.rmansoor.ktra.ir.PlanException.class,
+                () -> SqlBackend.lower(kafkaPlan(false), Dialect.DATABRICKS, LowerOptions.streaming(null, null)));
+    }
+
+    @Test
+    void severalStreamingOutputsRunAsOneJobSoThereIsOneKafkaConsumer() {
+        SqlProgram streaming = SqlBackend.lower(kafkaPlan(true), Dialect.FLINK, LowerOptions.streaming(null, null));
+        assertEquals(1, streaming.statements().size());
+        String sql = streaming.statements().get(0).sql();
+        assertTrue(sql.startsWith("EXECUTE STATEMENT SET\nBEGIN\n") && sql.endsWith("\nEND"), sql);
+        assertEquals(2, sql.split("INSERT INTO", -1).length - 1, sql);
+        // Batch keeps one statement per output.
+        Plan batchPlan = streamablePlan("/data/in");
+        assertEquals(1, SqlBackend.lower(batchPlan, Dialect.FLINK).statements().size());
+    }
 }

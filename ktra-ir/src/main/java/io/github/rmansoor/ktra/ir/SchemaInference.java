@@ -47,6 +47,46 @@ public final class SchemaInference {
                 requireDistinct(node.id(), fields);
                 return fields;
             }
+            case Node.KafkaSource k -> {
+                if (k.topics().isEmpty()) {
+                    throw new PlanException(node.id() + ": no topic");
+                }
+                List<Field> fields = new ArrayList<>();
+                for (Node.KafkaField f : k.fields()) {
+                    boolean ok = switch (f.column()) {
+                        case KEY, MESSAGE -> f.type() == DataType.STRING || f.type() == DataType.INTEGER;
+                        case TOPIC -> f.type() == DataType.STRING;
+                        case PARTITION, OFFSET, TIMESTAMP -> f.type() == DataType.INTEGER;
+                    };
+                    if (!ok) {
+                        throw new PlanException(node.id() + ": the " + f.column() + " field '" + f.name()
+                                + "' cannot be " + f.type());
+                    }
+                    fields.add(new Field(f.name(), f.type()));
+                }
+                if (fields.isEmpty()) {
+                    throw new PlanException(node.id() + ": no output fields");
+                }
+                requireDistinct(node.id(), fields);
+                return fields;
+            }
+            case Node.KafkaSink k -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                for (String name : new String[] {k.keyField(), k.messageField()}) {
+                    if (name == null || name.isEmpty()) {
+                        continue;
+                    }
+                    DataType t = find(in, name, node.id()).type();
+                    if (t != DataType.STRING && t != DataType.INTEGER) {
+                        throw new PlanException(node.id() + ": the field '" + name + "' is " + t
+                                + ". Kafka messages and keys can be sent from text or integer fields");
+                    }
+                }
+                if (k.messageField().isEmpty()) {
+                    throw new PlanException(node.id() + ": no message field");
+                }
+                return in;
+            }
             case Node.TableSink t -> {
                 List<Field> in = input(plan, node, Edge.IN, done);
                 for (Node.ColumnMapping m : t.columns()) {

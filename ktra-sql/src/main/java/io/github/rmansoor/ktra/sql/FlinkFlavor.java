@@ -114,6 +114,106 @@ final class FlinkFlavor implements Flavor {
         return table;
     }
 
+    private static String raw(DataType t) {
+        return t == DataType.INTEGER ? "BIGINT" : "STRING";
+    }
+
+    @Override
+    public String kafkaSource(Node.KafkaSource s, String name, List<String> setup) {
+        if (!streaming()) {
+            throw new io.github.rmansoor.ktra.ir.PlanException(s.id() + ": Kafka Consumer Input does not end, so it "
+                    + "needs a streaming run (--mode streaming)");
+        }
+        String table = Sql.q("src_" + name);
+        List<String> cols = new ArrayList<>();
+        List<String> opts = new ArrayList<>();
+        opts.add("'connector' = 'kafka'");
+        opts.add("'topic' = " + str(String.join(";", s.topics())));
+        opts.add("'properties.bootstrap.servers' = " + str(s.bootstrapServers()));
+        opts.add("'properties.group.id' = " + str(s.groupId()));
+        opts.add("'scan.startup.mode' = 'group-offsets'");
+        if (s.offsetReset() != null) {
+            opts.add("'properties.auto.offset.reset' = " + str(s.offsetReset()));
+        }
+        Node.KafkaField message = s.fields().stream().filter(f -> f.column() == Node.KafkaColumn.MESSAGE)
+                .findFirst().orElse(null);
+        Node.KafkaField key = s.fields().stream().filter(f -> f.column() == Node.KafkaColumn.KEY).findFirst()
+                .orElse(null);
+        cols.add("`m_` " + raw(message == null ? DataType.STRING : message.type()));
+        opts.add("'value.format' = 'raw'");
+        if (key != null) {
+            cols.add("`k_` " + raw(key.type()));
+            opts.add("'key.format' = 'raw'");
+            opts.add("'key.fields' = 'k_'");
+            opts.add("'value.fields-include' = 'EXCEPT_KEY'");
+        }
+        List<String> select = new ArrayList<>();
+        for (Node.KafkaField f : s.fields()) {
+            String out = Sql.q(f.name());
+            switch (f.column()) {
+                case KEY -> select.add("`k_` AS " + out);
+                case MESSAGE -> select.add("`m_` AS " + out);
+                case TOPIC -> {
+                    cols.add("`t_` STRING METADATA FROM 'topic' VIRTUAL");
+                    select.add("`t_` AS " + out);
+                }
+                case PARTITION -> {
+                    cols.add("`p_` INT METADATA FROM 'partition' VIRTUAL");
+                    select.add("CAST(`p_` AS BIGINT) AS " + out);
+                }
+                case OFFSET -> {
+                    cols.add("`o_` BIGINT METADATA FROM 'offset' VIRTUAL");
+                    select.add("`o_` AS " + out);
+                }
+                case TIMESTAMP -> {
+                    cols.add("`ts_` TIMESTAMP_LTZ(3) METADATA FROM 'timestamp' VIRTUAL");
+                    select.add(epochMillis("`ts_`") + " AS " + out);
+                }
+            }
+        }
+        setup.add("CREATE TEMPORARY TABLE " + table + " (" + String.join(", ", cols) + ") WITH ("
+                + String.join(", ", opts) + ")");
+        return "SELECT " + String.join(", ", select) + " FROM " + table;
+    }
+
+    /** Milliseconds since 1970 of a TIMESTAMP_LTZ(3) value. */
+    static String epochMillis(String col) {
+        return "(UNIX_TIMESTAMP(CAST(" + col + " AS STRING)) * 1000 + MOD(EXTRACT(MILLISECOND FROM " + col
+                + "), 1000))";
+    }
+
+    @Override
+    public String kafkaSinkStatement(Node.KafkaSink sink, String name, String ctes, String input,
+                                     List<Field> inSchema, List<String> setup) {
+        String table = Sql.q("sink_" + name);
+        boolean keyed = sink.keyField() != null && !sink.keyField().isEmpty();
+        DataType msgType = SinkSql.field(inSchema, sink.messageField()).type();
+        List<String> cols = new ArrayList<>();
+        List<String> opts = new ArrayList<>();
+        List<String> select = new ArrayList<>();
+        opts.add("'connector' = 'kafka'");
+        opts.add("'topic' = " + str(sink.topic()));
+        opts.add("'properties.bootstrap.servers' = " + str(sink.bootstrapServers()));
+        opts.add("'value.format' = 'raw'");
+        opts.add("'sink.delivery-guarantee' = 'at-least-once'");
+        if (keyed) {
+            DataType keyType = SinkSql.field(inSchema, sink.keyField()).type();
+            cols.add("`k_` " + raw(keyType));
+            opts.add("'key.format' = 'raw'");
+            opts.add("'key.fields' = 'k_'");
+            opts.add("'value.fields-include' = 'EXCEPT_KEY'");
+            // Kettle sends an empty key as no key.
+            select.add(keyType == DataType.STRING ? "NULLIF(" + Sql.q(sink.keyField()) + ", '')"
+                    : Sql.q(sink.keyField()));
+        }
+        cols.add("`m_` " + raw(msgType));
+        select.add(Sql.q(sink.messageField()));
+        setup.add("CREATE TEMPORARY TABLE " + table + " (" + String.join(", ", cols) + ") WITH ("
+                + String.join(", ", opts) + ")");
+        return "INSERT INTO " + table + "\n" + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
+                + "SELECT " + String.join(", ", select) + " FROM " + Sql.q(input);
+    }
+
     @Override
     public boolean supportsTables() {
         return false;

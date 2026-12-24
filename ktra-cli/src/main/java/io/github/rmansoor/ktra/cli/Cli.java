@@ -144,7 +144,10 @@ public final class Cli {
                 }
                 case "sql" -> {
                     Dialect d = Dialect.valueOf(opts.getOrDefault("dialect", "databricks").toUpperCase(Locale.ROOT));
-                    SqlProgram p = SqlBackend.lower(r.plan(), d);
+                    boolean streamingSql = "streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"));
+                    SqlProgram p = SqlBackend.lower(r.plan(), d, streamingSql
+                            ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
+                            : LowerOptions.batch());
                     p.diagnostics().forEach(x -> err.println(x));
                     out.print(p.toScript());
                     return 0;

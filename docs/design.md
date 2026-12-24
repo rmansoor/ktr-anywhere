@@ -90,7 +90,13 @@ Restart from a savepoint, and recovery from a TaskManager crash, were tested on 
 written twice (`scripts/flink-restart-test.sh`). That is for one cluster, one parallel task and a local file system, so
 it is not a general guarantee.
 
-Not done: Kafka input and output, windows, and a restart test with more than one parallel task or on object storage.
+Kafka input and output run on Flink streaming. Kettle's consumer hands batches to a sub-transformation, so the compiler
+reads that file and makes its steps part of the plan (the input step receives the Kafka rows, `SUB_STEP` names the step
+the following hops start from). All outputs of a streaming program run as one job, so one consumer reads each topic.
+Delivery is at-least-once: offsets commit at checkpoints, and the sink does not use transactions.
+
+Not done: Kafka over SASL or SSL, exactly-once Kafka output, windows, and a restart test with more than one parallel
+task or on object storage.
 
 ## Open questions
 

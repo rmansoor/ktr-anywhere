@@ -42,6 +42,11 @@ public final class StreamingRules {
                         + "directory that is watched. Each new file is read once, from its first line"));
                 case Node.TableSource t -> out.add(Diagnostic.error(n.id(), "Table Input is not supported on Flink"));
                 case Node.TableSink t -> out.add(Diagnostic.error(n.id(), "Table Output is not supported on Flink"));
+                case Node.KafkaSource k -> out.add(Diagnostic.info(n.id(), "Reads " + k.topics() + " as group '"
+                        + k.groupId() + "'. Offsets are committed when a checkpoint completes, so after a restart a "
+                        + "message can be read twice (at least once)"));
+                case Node.KafkaSink k -> out.add(Diagnostic.info(n.id(), "Sends to topic '" + k.topic() + "' with "
+                        + "at-least-once delivery: after a restart a message can be sent twice"));
                 case Node.TextSink t -> out.add(Diagnostic.info(n.id(), "New part files are added to '" + t.path()
                         + "'. Nothing is overwritten, and a file appears once a checkpoint has completed"));
                 default -> {

@@ -28,6 +28,8 @@ final class Steps {
                 case "SortRows" -> RowSteps.sortRows(ctx, s);
                 case "GroupBy" -> AggSteps.groupBy(ctx, s);
                 case "MergeJoin" -> AggSteps.mergeJoin(ctx, s);
+                case "KafkaConsumerInput" -> KafkaSteps.consumer(ctx, s);
+                case "KafkaProducerOutput" -> KafkaSteps.producer(ctx, s);
                 case "TableInput" -> TableSteps.tableInput(ctx, s);
                 case "TableOutput" -> TableSteps.tableOutput(ctx, s);
                 case "TextFileInput" -> IoSteps.textFileInput(ctx, s);

@@ -27,6 +27,8 @@ import java.util.Objects;
         @JsonSubTypes.Type(Node.Concat.class),
         @JsonSubTypes.Type(Node.TableSource.class),
         @JsonSubTypes.Type(Node.TableSink.class),
+        @JsonSubTypes.Type(Node.KafkaSource.class),
+        @JsonSubTypes.Type(Node.KafkaSink.class),
         @JsonSubTypes.Type(Node.TextSink.class)
 })
 public sealed interface Node {
@@ -34,7 +36,7 @@ public sealed interface Node {
     String id();
 
     /** A node that ends a data flow by writing it somewhere. */
-    sealed interface Sink extends Node permits TextSink, TableSink {
+    sealed interface Sink extends Node permits TextSink, TableSink, KafkaSink {
     }
 
     enum Trim { NONE, LEFT, RIGHT, BOTH }
@@ -306,6 +308,52 @@ public sealed interface Node {
     record Append(String id) implements Node {
         public Append {
             Objects.requireNonNull(id, "id");
+        }
+    }
+
+    /** What a Kafka consumer field carries. */
+    enum KafkaColumn { KEY, MESSAGE, TOPIC, PARTITION, OFFSET, TIMESTAMP }
+
+    /**
+     * An output field of a Kafka source. The type is the type of the field in the stream: text or integer for the key
+     * and message (an integer is an 8-byte long, as Kafka's long serializer writes it), text for the topic, integer
+     * for partition, offset and timestamp (milliseconds since 1970).
+     */
+    record KafkaField(String name, KafkaColumn column, DataType type) {
+        public KafkaField {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(type, "type");
+        }
+    }
+
+    /**
+     * Kettle Kafka Consumer Input: the messages of one or more topics. It does not end, so it needs a streaming run.
+     * {@code offsetReset} (earliest or latest) is where to start when the group has no committed offset.
+     */
+    @JsonTypeName("kafkaSource")
+    record KafkaSource(String id, String bootstrapServers, List<String> topics, String groupId, String offsetReset,
+                       List<KafkaField> fields) implements Node {
+        public KafkaSource {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(bootstrapServers, "bootstrapServers");
+            topics = List.copyOf(topics);
+            fields = List.copyOf(fields);
+        }
+    }
+
+    /**
+     * Kettle Kafka Producer Output: sends the {@code messageField} of every row to a topic, with the value of
+     * {@code keyField} as the key, when there is one. An empty key is sent as no key.
+     */
+    @JsonTypeName("kafkaSink")
+    record KafkaSink(String id, String bootstrapServers, String topic, String keyField, String messageField)
+            implements Sink {
+        public KafkaSink {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(bootstrapServers, "bootstrapServers");
+            Objects.requireNonNull(topic, "topic");
+            Objects.requireNonNull(messageField, "messageField");
         }
     }
 

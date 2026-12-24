@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>kafka_upper</name>
+    <description>Reads a topic, upper-cases the messages in a sub-transformation, writes them to another topic and to a file.</description>
+  </info>
+  <parameters>
+    <parameter><name>BOOTSTRAP</name><default_value>localhost:9092</default_value></parameter>
+    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-kafka-out</default_value></parameter>
+  </parameters>
+  <order>
+    <hop><from>Kafka Consumer</from><to>Kafka Producer</to><enabled>Y</enabled></hop>
+    <hop><from>Kafka Consumer</from><to>File</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Kafka Consumer</name>
+    <type>KafkaConsumerInput</type>
+    <distribute>N</distribute>
+    <clusterName/>
+    <topic>ktra_in</topic>
+    <consumerGroup>ktra-example</consumerGroup>
+    <transformationPath>${Internal.Entry.Current.Directory}/kafka_sub.ktr</transformationPath>
+    <batchSize>1000</batchSize>
+    <batchDuration>1000</batchDuration>
+    <connectionType>DIRECT</connectionType>
+    <directBootstrapServers>${BOOTSTRAP}</directBootstrapServers>
+    <OutputField kafkaName="key" type="String">Key</OutputField>
+    <OutputField kafkaName="message" type="String">Message</OutputField>
+    <OutputField kafkaName="topic" type="String">Topic</OutputField>
+    <OutputField kafkaName="partition" type="Integer">Partition</OutputField>
+    <OutputField kafkaName="offset" type="Integer">Offset</OutputField>
+    <OutputField kafkaName="timestamp" type="Integer">Timestamp</OutputField>
+    <advancedConfig>
+      <option property="auto.offset.reset" value="earliest" />
+      <option property="security.protocol" value="PLAINTEXT" />
+    </advancedConfig>
+    <SUB_STEP>Upper</SUB_STEP>
+  </step>
+  <step>
+    <name>Kafka Producer</name>
+    <type>KafkaProducerOutput</type>
+    <connectionType>DIRECT</connectionType>
+    <directBootstrapServers>${BOOTSTRAP}</directBootstrapServers>
+    <clusterName/>
+    <topic>ktra_out</topic>
+    <clientId>ktra</clientId>
+    <keyField>Key</keyField>
+    <messageField>Message</messageField>
+  </step>
+  <step>
+    <name>File</name>
+    <type>TextFileOutput</type>
+    <separator>;</separator>
+    <enclosure>"</enclosure>
+    <header>N</header>
+    <compression>None</compression>
+    <file><name>${OUTPUT_DIR}</name><append>N</append></file>
+    <fields/>
+  </step>
+</transformation>

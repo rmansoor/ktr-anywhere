@@ -14,11 +14,12 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 22 step types (table below) | unit tests on the example transformations |
+| `.ktr` to plan compiler | 24 step types (table below) | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
 | Flink submitter (SQL Gateway REST API) | works | unit tests against a fake gateway, and the orders example on a real local Flink 2.4.0 cluster (jobs `FINISHED` in the cluster, output as expected, a missing file reported with a readable message) |
+| Kafka input and output | works on Flink streaming | `scripts/kafka-test.sh` runs the Kafka example against a real Kafka broker in Docker and a real Flink cluster. Messages already on the topic, new ones added while it runs, a message without a key, the topic, partition, offset and timestamp fields, and a restart from a savepoint (8 messages, each once). A worker crash was tried once by hand: 12 sent, 12 received, none twice. That is not a guarantee |
 | Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a savepoint, and recovery after a TaskManager crash, were tested on a real cluster with no row lost or written twice (`scripts/flink-restart-test.sh`, not part of CI because it needs a Flink install) |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
@@ -57,6 +58,31 @@ java -jar ktra-cli/target/ktra.jar run examples/orders/orders.ktr --target flink
 The gateway has no login of its own. A plain `http` gateway is accepted only on this machine, or with
 `--allow-insecure-http true`. If the gateway sits behind a proxy that wants a bearer token, give it with
 `--gateway-token-ref file:/path`.
+
+### Kafka
+
+```
+ktra check  kafka.ktr --mode streaming
+ktra run    kafka.ktr --target flink --mode streaming --gateway https://... -P BOOTSTRAP=broker:9092
+```
+
+Flink needs its Kafka connector jar in `lib` (`flink-sql-connector-kafka`, 4.0.1-2.0 was used with Flink 2.4.0).
+
+- **Consumer.** In Kettle the Kafka Consumer runs a sub-transformation on batches of messages. Here the
+  sub-transformation file is read and its steps become part of the plan. Its "Get rows from result" step receives the
+  Kafka fields, and the rows that leave the consumer come from the result step (`SUB_STEP`). A step name that is used
+  in both files is an error: rename one. Batch size and duration do not apply, because rows flow on continuously.
+- **Producer.** Sends the message field, with the key field as the key. An empty key is sent as no key, as in Kettle.
+- **Options.** Only `auto.offset.reset` (earliest or latest) and `security.protocol=PLAINTEXT` are accepted. Named
+  clusters, SASL and SSL are refused, because credentials and encryption are not handled yet. Binary keys and messages
+  are refused.
+- **One job.** All outputs of a streaming program run as one Flink job, so there is one Kafka consumer. Separate jobs
+  with one group id would overwrite each other's committed offsets.
+- **Delivery.** The consumer commits offsets when a checkpoint completes, and the Kafka sink is at-least-once. After a
+  restart from a savepoint nothing was lost or sent twice in the test. After a crash a message can be sent twice.
+- A Kafka consumer needs `--mode streaming`. In batch mode it is refused.
+- Tested with `scripts/kafka-test.sh /path/to/flink-2.4.0`. It needs Docker, starts a broker in a container named
+  `ktra-kafka-test` on 127.0.0.1:9092, and removes it at the end.
 
 ### Streaming on Flink
 
@@ -134,6 +160,8 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Concat Fields | formatted mode (enclosing and quote doubling as Text File Output does it) and fast data dump, null text, removal of the used fields. Not trim, padding, number formats or locale symbols |
 | Table Input | a query on the warehouse (Databricks and Spark only). Needs the saved schema, see "Table Input and Output" below. Not "execute for each row" or "insert data from step" |
 | Table Output | `INSERT INTO` a table, `INSERT OVERWRITE` with "truncate". Fields go in by name, or as mapped with "specify database fields". Not partitioning, table name from a field, ignore errors or return keys |
+| Kafka Consumer Input | Flink streaming only. Direct broker address, one or more topics, key and message as text or integer, topic, partition, offset and timestamp. The sub-transformation is read and becomes part of the plan. See "Kafka" below |
+| Kafka Producer Output | Flink only. Sends a message field, with an optional key. No rows are passed on after it |
 | Dummy | passes rows on |
 | Text File Output | written as a directory of part files, not one file. Not "force the enclosure", padding or fast dump (these are errors) |
 
@@ -203,8 +231,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 ## Roadmap
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
-2. Streaming, next: Kafka input and output, windows for Group By, a Kubernetes operator submitter, a restart test with
-   more than one parallel task and on object storage.
+2. Streaming, next: Kafka over SASL or SSL, exactly-once Kafka output, windows for Group By, a Kubernetes operator
+   submitter, a restart test with more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
 4. Delta table input and output.
 
@@ -221,7 +249,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 | `ktra-cli` | `ktra` command |
 | `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
 | `ktra-parity-flink` | the same on a local Flink |
-| `scripts` | `kettle-goldens.sh`: produce expected output with a real Kettle |
+| `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `flink-restart-test.sh` and `kafka-test.sh`: restart and Kafka checks on a real Flink cluster |
 | `examples` | sample transformations, data and expected output |
 
 ## License
