@@ -121,4 +121,12 @@ class ExamplesParityTest {
                     actualBody("route", name).stream().sorted().toList(), name);
         }
     }
+
+    @Test
+    void concatenatedLinesMatch() throws IOException {
+        run("concat", "concat.ktr");
+        List<String> exp = expected("concat", "concat_people.csv");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                actualBody("concat", "concat_people").stream().sorted().toList());
+    }
 }

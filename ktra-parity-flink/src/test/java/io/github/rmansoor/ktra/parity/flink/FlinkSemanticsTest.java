@@ -134,4 +134,17 @@ class FlinkSemanticsTest {
         assertEquals(List.of("1", "2", "4"), stringFilter(dir.resolve("nc"),
                 new Expr.Not(str(Expr.StrOp.CONTAINS, "cherry"))));
     }
+
+    @Test
+    void numbersAreWrittenWithTheKettleMask(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("in.csv"), "id,x\n1,15\n2,0.5\n3,12345678.5\n4,10000000000\n5,0.00001\n"
+                + "6,0.12345678912345\n7,-2.5\n8,0\n9,\n");
+        Node.CsvSource src = new Node.CsvSource("in", dir.resolve("in.csv").toString(), ",", "\"", true, List.of(
+                new Node.CsvField("id", DataType.INTEGER, null, Node.Trim.NONE),
+                new Node.CsvField("x", DataType.NUMBER, null, Node.Trim.NONE)));
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", false, List.of("id", "x"));
+        execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(src, sink), List.of(Edge.of("in", "out"))));
+        assertEquals(List.of("1,15.0", "2,0.5", "3,12345678.5", "4,10000000000.0", "5,0.00001",
+                "6,0.1234567891", "7,-2.5", "8,0.0", "9,"), lines(dir.resolve("out")));
+    }
 }

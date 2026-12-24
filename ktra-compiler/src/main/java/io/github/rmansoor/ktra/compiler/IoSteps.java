@@ -182,10 +182,23 @@ final class IoSteps {
                 c.error(s.name(), "Adding the date, the time or a part number to the file name is not supported");
                 ok = false;
             }
+            if (Xml.yes(file, "pad")) {
+                c.error(s.name(), "Padding fields to their length is not supported");
+                ok = false;
+            }
             if (Xml.yes(file, "is_command") || Xml.yes(file, "servlet_output")) {
                 c.error(s.name(), "Piping to a command or a servlet is not supported");
                 ok = false;
             }
+        }
+        if (Xml.yes(el, "enclosure_forced") || Xml.yes(el, "enclosure_fix_disabled")) {
+            c.error(s.name(), "'Force the enclosure around fields' and 'Disable the enclosure fix' are not "
+                    + "supported. The output encloses a value only when it contains the separator or the enclosure");
+            ok = false;
+        }
+        if (file != null && Xml.yes(file, "fast_dump")) {
+            c.error(s.name(), "'Fast data dump' is not supported");
+            ok = false;
         }
         String compression = Xml.text(el, "compression", "None").trim();
         if (!compression.equalsIgnoreCase("None")) {

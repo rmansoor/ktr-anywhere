@@ -11,8 +11,6 @@ import java.util.stream.Collectors;
 /** Pieces of a text sink that are the same on every engine. Values are rendered as Kettle renders them. */
 final class SinkSql {
 
-    static final String KETTLE_DATE_MASK = "yyyy/MM/dd HH:mm:ss.SSS";
-
     private SinkSql() {
     }
 
@@ -26,26 +24,22 @@ final class SinkSql {
     }
 
     /**
-     * The SELECT list. Dates are written with the Kettle default mask and booleans as Y or N, so those columns become
-     * text. All columns are read from the alias {@code s}.
+     * The SELECT list. Dates, booleans and numbers are rendered as Kettle renders them, so those columns become text. All columns are read from the alias {@code s}.
      */
     static List<String> selectList(Node.TextSink sink, List<Field> inSchema, Flavor f) {
         List<String> select = new ArrayList<>();
         for (String name : columns(sink, inSchema)) {
             String col = "s." + Sql.q(name);
-            String expr = switch (field(inSchema, name).type()) {
-                case DATE -> "date_format(" + col + ", " + f.str(KETTLE_DATE_MASK) + ")";
-                case BOOLEAN -> "CASE WHEN " + col + " IS NULL THEN NULL WHEN " + col + " THEN 'Y' ELSE 'N' END";
-                default -> col;
-            };
+            DataType type = field(inSchema, name).type();
+            String expr = ValueText.needsRendering(type) ? ValueText.of(col, type, f) : col;
             select.add(expr + " AS " + Sql.q(name));
         }
         return select;
     }
 
-    /** The type a column has in the written text table: dates and booleans are already text. */
+    /** The type a column has in the written text table: dates, booleans and numbers are already text. */
     static DataType writtenType(DataType t) {
-        return t == DataType.DATE || t == DataType.BOOLEAN ? DataType.STRING : t;
+        return ValueText.needsRendering(t) ? DataType.STRING : t;
     }
 
     static String orderBy(List<Node.SortKey> order, List<Field> schema) {

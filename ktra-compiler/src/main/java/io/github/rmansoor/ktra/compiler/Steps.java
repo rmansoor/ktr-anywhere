@@ -35,6 +35,7 @@ final class Steps {
                 case "StringOperations" -> MoreSteps.stringOperations(ctx, s);
                 case "ReplaceString" -> MoreSteps.replaceString(ctx, s);
                 case "Append" -> MoreSteps.append(ctx, s);
+                case "ConcatFields" -> MoreSteps.concatFields(ctx, s);
                 case "SwitchCase" -> MoreSteps.switchCase(ctx, s);
                 case "Unique" -> MoreSteps.uniqueRows(ctx, s);
                 case "NumberRange" -> MoreSteps.numberRange(ctx, s);

@@ -14,7 +14,7 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 19 step types (table below) | unit tests on the example transformations |
+| `.ktr` to plan compiler | 20 step types (table below) | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
@@ -85,8 +85,9 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Switch / Case | string and integer case values, several cases to one target, a NULL case, a default. Not "contains" |
 | Unique Rows | whole-row comparison, with an optional count field. Not "compare some fields" or "redirect duplicates" |
 | Number Ranges | `lower <= x < upper`, matching values joined with a comma, fallback value |
+| Concat Fields | formatted mode (enclosing and quote doubling as Text File Output does it) and fast data dump, null text, removal of the used fields. Not trim, padding, number formats or locale symbols |
 | Dummy | passes rows on |
-| Text File Output | written as a directory of part files, not one file |
+| Text File Output | written as a directory of part files, not one file. Not "force the enclosure", padding or fast dump (these are errors) |
 
 Everything else is reported as unsupported by `ktra check`.
 
@@ -97,7 +98,9 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Comparisons: NULL is the smallest value and NULL equals NULL. A filter such as `qty > 0` therefore keeps or
   drops NULL rows the way Kettle does, not the way SQL does.
 - Arithmetic takes the type of the left operand, and integer division truncates.
-- Text output writes dates as `yyyy/MM/dd HH:mm:ss.SSS` and booleans as `Y` and `N`.
+- Text output writes dates as `yyyy/MM/dd HH:mm:ss.SSS` and booleans as `Y` and `N`. Numbers use Kettle's default mask:
+  at least one and at most 10 decimals, never scientific, so 1e7 is `10000000.0`. This assumes a locale with a point as the
+  decimal separator. A number beyond 28 integer digits, or an infinity, fails the run.
 - A sort followed only by row-wise steps keeps its order in the output. After a join the order is lost, and `ktra`
   warns.
 
@@ -124,7 +127,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
 2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
 3. More steps: Table Input and Output (as queries on catalog tables; the output column types are not known without
-   running the query), Concat Fields, Add Sequence, Row Generator.
+   running the query), Add Sequence, Row Generator.
 4. Delta table input and output.
 
 ## Layout

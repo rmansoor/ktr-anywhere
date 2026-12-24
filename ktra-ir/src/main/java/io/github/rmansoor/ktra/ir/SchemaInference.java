@@ -123,6 +123,38 @@ public final class SchemaInference {
                 }
                 return in;
             }
+            case Node.Concat cc -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                List<Field> used = new ArrayList<>();
+                if (cc.fields().isEmpty()) {
+                    used.addAll(in);
+                } else {
+                    for (Node.ConcatField cf : cc.fields()) {
+                        used.add(find(in, cf.name(), node.id()));
+                    }
+                }
+                for (Field f : used) {
+                    boolean ok = cc.fastDump()
+                            ? f.type() == DataType.STRING || f.type() == DataType.INTEGER
+                                    || f.type() == DataType.BOOLEAN
+                            : true;
+                    if (!ok) {
+                        throw new PlanException(node.id() + ": field '" + f.name() + "' is " + f.type()
+                                + ". With 'fast data dump' only text, integer and boolean fields are supported, "
+                                + "because Kettle then writes the raw Java value");
+                    }
+                }
+                List<Field> res = new ArrayList<>(in);
+                if (cc.removeSelected()) {
+                    res.removeIf(f -> used.stream().anyMatch(u -> u.name().equals(f.name())));
+                }
+                if (res.stream().anyMatch(f -> f.name().equals(cc.target()))) {
+                    throw new PlanException(node.id() + ": the field '" + cc.target() + "' already exists. Kettle "
+                            + "would rename it to '" + cc.target() + "_1'. Use a new name");
+                }
+                res.add(new Field(cc.target(), DataType.STRING));
+                return res;
+            }
             case Node.Distinct d -> {
                 List<Field> res = new ArrayList<>(input(plan, node, Edge.IN, done));
                 if (d.countField() != null && !d.countField().isEmpty()) {

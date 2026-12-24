@@ -110,6 +110,10 @@ final class Lowering {
             case Node.Switch sw -> {
                 return switchCtes(sw, name);
             }
+            case Node.Concat cc -> {
+                return List.of(new Cte(name, ConcatSql.select(cc, inSchema(n, Edge.IN), flavor) + " FROM "
+                        + in(n, Edge.IN)));
+            }
             case Node.Distinct d -> {
                 List<Field> sc = inSchema(n, Edge.IN);
                 String sql = d.countField() == null || d.countField().isEmpty()
@@ -264,6 +268,23 @@ final class Lowering {
             }
             case Node.Switch sw -> {
                 return upstream(n);
+            }
+            case Node.Concat cc -> {
+                Set<String> removed = new java.util.HashSet<>();
+                if (cc.removeSelected()) {
+                    if (cc.fields().isEmpty()) {
+                        return List.of();
+                    }
+                    cc.fields().forEach(f -> removed.add(f.name()));
+                }
+                List<Node.SortKey> out = new ArrayList<>();
+                for (Node.SortKey k : upstream(n)) {
+                    if (removed.contains(k.field())) {
+                        break;
+                    }
+                    out.add(k);
+                }
+                return out;
             }
             case Node.Calculator c -> {
                 Set<String> written = c.calcs().stream().map(Node.Calc::field).collect(Collectors.toSet());

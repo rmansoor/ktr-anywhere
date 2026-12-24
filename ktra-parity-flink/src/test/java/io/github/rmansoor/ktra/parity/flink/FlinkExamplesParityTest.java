@@ -59,23 +59,27 @@ class FlinkExamplesParityTest {
      * space or another special character, where Kettle quotes only when it must. Both are the same CSV data.
      */
     static List<String> fields(String line) {
+        return fields(line, ';', '"');
+    }
+
+    static List<String> fields(String line, char delimiter, char quote) {
         List<String> out = new java.util.ArrayList<>();
         StringBuilder cur = new StringBuilder();
         boolean quoted = false;
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (quoted) {
-                if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    cur.append('"');
+                if (c == quote && i + 1 < line.length() && line.charAt(i + 1) == quote) {
+                    cur.append(quote);
                     i++;
-                } else if (c == '"') {
+                } else if (c == quote) {
                     quoted = false;
                 } else {
                     cur.append(c);
                 }
-            } else if (c == '"') {
+            } else if (c == quote) {
                 quoted = true;
-            } else if (c == ';') {
+            } else if (c == delimiter) {
                 out.add(cur.toString());
                 cur.setLength(0);
             } else {
@@ -146,5 +150,15 @@ class FlinkExamplesParityTest {
         for (String name : List.of("out_a", "out_bc", "out_null", "out_other")) {
             assertEquals(sortedRows(expectedBody("route", name)), sortedRows(actual("route", name)), name);
         }
+    }
+
+    @Test
+    void concatenatedLinesMatch() throws IOException {
+        run("concat", "concat.ktr");
+        List<List<String>> exp = expectedBody("concat", "concat_people").stream()
+                .map(l -> fields(l, '|', '\'')).sorted(java.util.Comparator.comparing(Object::toString)).toList();
+        List<List<String>> act = actual("concat", "concat_people").stream()
+                .map(l -> fields(l, '|', '\'')).sorted(java.util.Comparator.comparing(Object::toString)).toList();
+        assertEquals(exp, act);
     }
 }

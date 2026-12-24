@@ -125,4 +125,21 @@ class SemanticsParityTest {
         assertEquals(List.of("1", "2", "4"), stringFilter(dir.resolve("nc"),
                 new Expr.Not(str(Expr.StrOp.CONTAINS, "cherry"))));
     }
+
+    @Test
+    void numbersAreWrittenWithTheKettleMask(@TempDir Path dir) throws IOException {
+        Path in = dir.resolve("in.csv");
+        Files.writeString(in, "id,x\n1,15\n2,0.5\n3,12345678.5\n4,10000000000\n5,0.00001\n"
+                + "6,0.12345678912345\n7,-2.5\n8,0\n9,\n");
+        Node.CsvSource src = new Node.CsvSource("in", in.toString(), ",", "\"", true, List.of(
+                new Node.CsvField("id", DataType.INTEGER, null, Node.Trim.NONE),
+                new Node.CsvField("x", DataType.NUMBER, null, Node.Trim.NONE)));
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", true, List.of("id", "x"));
+        spark.run(SqlBackend.lower(new Plan(Plan.CURRENT_VERSION, "t", List.of(src, sink),
+                List.of(Edge.of("in", "out"))), Dialect.SPARK));
+        List<String> lines = LocalSpark.readLines(dir.resolve("out")).stream()
+                .filter(l -> !l.equals("id,x")).sorted().toList();
+        assertEquals(List.of("1,15.0", "2,0.5", "3,12345678.5", "4,10000000000.0", "5,0.00001",
+                "6,0.1234567891", "7,-2.5", "8,0.0", "9,"), lines);
+    }
 }

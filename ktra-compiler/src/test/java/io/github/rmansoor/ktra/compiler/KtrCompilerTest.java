@@ -241,4 +241,30 @@ class KtrCompilerTest {
         assertTrue(compileXml(xml).diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
                 && d.message().contains("not a case target")));
     }
+
+    @Test
+    void concatExampleCompilesToTheExpectedFields() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("concat/concat.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Node.Concat line = (Node.Concat) r.plan().node("Line");
+        assertEquals("line", line.target());
+        assertFalse(line.fastDump());
+        assertEquals("?", line.fields().get(2).nullString());
+        Node.Concat fast = (Node.Concat) r.plan().node("Fast");
+        assertTrue(fast.fastDump() && fast.removeSelected());
+        assertEquals(List.of("id", "score", "born", "note", "line", "fast"),
+                SchemaInference.infer(r.plan()).get("Fast").stream().map(Field::name).toList());
+    }
+
+    @Test
+    void textOutputOptionsThatChangeTheBytesAreRefused() {
+        String xml = "<transformation><order><hop><from>A</from><to>O</to><enabled>Y</enabled></hop></order>"
+                + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                + "<step><name>O</name><type>TextFileOutput</type><enclosure_forced>Y</enclosure_forced>"
+                + "<file><name>/o</name><pad>Y</pad></file></step></transformation>";
+        List<Diagnostic> errors = compileXml(xml).diagnostics().stream()
+                .filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
+        assertEquals(2, errors.size(), errors.toString());
+    }
 }

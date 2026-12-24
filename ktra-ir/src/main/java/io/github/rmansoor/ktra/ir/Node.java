@@ -24,6 +24,7 @@ import java.util.Objects;
         @JsonSubTypes.Type(Node.Append.class),
         @JsonSubTypes.Type(Node.Switch.class),
         @JsonSubTypes.Type(Node.Distinct.class),
+        @JsonSubTypes.Type(Node.Concat.class),
         @JsonSubTypes.Type(Node.TextSink.class)
 })
 public sealed interface Node {
@@ -248,6 +249,30 @@ public sealed interface Node {
 
         public List<String> targets() {
             return cases.stream().map(SwitchCase::target).distinct().toList();
+        }
+    }
+
+    /** A field that is concatenated, and the text used when it is NULL (null means empty text). */
+    record ConcatField(String name, String nullString) {
+        public ConcatField { Objects.requireNonNull(name, "name"); }
+    }
+
+    /**
+     * Kettle Concat Fields: joins fields into the new text field {@code target}. An empty field list means all fields.
+     * Without {@code fastDump}, each value is rendered with the Kettle default masks, and enclosed when it contains the
+     * separator or the enclosure (or always, with {@code enclosureForced}), with enclosures inside doubled. With
+     * {@code fastDump}, values are plain text and are enclosed only when {@code enclosureForced}.
+     */
+    @JsonTypeName("concat")
+    record Concat(String id, String target, String separator, String enclosure, boolean enclosureForced,
+                  boolean enclosureFixDisabled, boolean fastDump, List<ConcatField> fields, boolean removeSelected)
+            implements Node {
+        public Concat {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(target, "target");
+            separator = separator == null ? "" : separator;
+            enclosure = enclosure == null ? "" : enclosure;
+            fields = List.copyOf(fields);
         }
     }
 

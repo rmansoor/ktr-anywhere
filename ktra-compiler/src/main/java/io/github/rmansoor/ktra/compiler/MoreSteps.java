@@ -298,4 +298,59 @@ final class MoreSteps {
         return new Node.Rewrite(s.name(), List.of(new Node.NumberRange(in, out, rules,
                 Xml.isBlank(fallback) ? null : fallback)));
     }
+
+    static Node concatFields(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        Element file = Xml.child(el, "file");
+        Element own = Xml.child(el, "ConcatFields");
+        boolean ok = true;
+        if (Xml.yes(el, "header") || Xml.yes(el, "footer")) {
+            c.error(s.name(), "A header or footer line is not supported");
+            ok = false;
+        }
+        if (file != null && Xml.yes(file, "pad")) {
+            c.error(s.name(), "Padding fields to their length is not supported");
+            ok = false;
+        }
+        String enc = c.text(el, "encoding");
+        if (!Xml.isBlank(enc) && !enc.trim().equalsIgnoreCase("UTF-8") && !enc.trim().equalsIgnoreCase("UTF8")) {
+            c.warn(s.name(), "Encoding '" + enc + "' is ignored");
+        }
+        String target = own == null ? "" : Xml.text(own, "targetFieldName", "").trim();
+        if (target.isEmpty()) {
+            c.error(s.name(), "No target field name");
+            ok = false;
+        }
+        List<Node.ConcatField> fields = new ArrayList<>();
+        for (Element f : Xml.children(Xml.child(el, "fields"), "field")) {
+            String name = Xml.text(f, "name", "").trim();
+            String[] refused = {"format", "currency", "decimal", "group"};
+            for (String tag : refused) {
+                if (!Xml.isBlank(Xml.text(f, tag))) {
+                    c.error(s.name(), "Field '" + name + "': the option '" + tag + "' is not supported");
+                    ok = false;
+                }
+            }
+            if (!Xml.text(f, "trim_type", "none").trim().equalsIgnoreCase("none")) {
+                c.error(s.name(), "Field '" + name + "': trimming is not supported");
+                ok = false;
+            }
+            for (String tag : new String[] {"length", "precision"}) {
+                String v = Xml.text(f, tag, "-1").trim();
+                if (!v.isEmpty() && !v.startsWith("-") && !v.equals("0")) {
+                    c.error(s.name(), "Field '" + name + "': a " + tag + " is not supported");
+                    ok = false;
+                }
+            }
+            String nullString = c.text(f, "nullif");
+            fields.add(new Node.ConcatField(name, Xml.isBlank(nullString) ? null : nullString));
+        }
+        if (!ok) {
+            return null;
+        }
+        return new Node.Concat(s.name(), target, c.text(el, "separator", ""), c.text(el, "enclosure", ""),
+                Xml.yes(el, "enclosure_forced"), Xml.yes(el, "enclosure_fix_disabled"),
+                file != null && Xml.yes(file, "fast_dump"), fields,
+                own != null && Xml.yes(own, "removeSelectedFields"));
+    }
 }

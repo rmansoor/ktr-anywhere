@@ -1,0 +1,4 @@
+id,first,last,score,active,born,note
+1,Ann,Lee,15,Y,2024-01-15,plain
+2,Bob,"O""Neil",7.5,N,2023-12-31,"a;b"
+3,Cy,,0.25,Y,2024-02-29,
