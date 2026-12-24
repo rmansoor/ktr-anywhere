@@ -66,6 +66,9 @@ public final class Cli {
               --monitor-interval D How often the directory is scanned, such as "10 s". Streaming only.
               --rollover-interval D
                                    How long an output part file stays open at most, such as "1 min".
+              --from-savepoint PATH
+                                   Start a streaming run from a savepoint made by 'ktra stop JOBID --savepoint true',
+                                   so files that were already read are not read again.
               --checkpoint-interval D
                                    How often Flink checkpoints, such as "30 s". Output files appear after one.
               --allow-foreign-connections true
@@ -231,6 +234,13 @@ public final class Cli {
         Map<String, String> flinkOptions = new java.util.LinkedHashMap<>();
         if (opts.containsKey("parallelism")) {
             flinkOptions.put("parallelism.default", opts.get("parallelism"));
+        }
+        if (opts.containsKey("from-savepoint")) {
+            if (!streaming) {
+                err.println("--from-savepoint is for --mode streaming");
+                return 2;
+            }
+            flinkOptions.put("execution.state-recovery.path", opts.get("from-savepoint"));
         }
         GatewayRunner runner = new GatewayRunner(client, flinkOptions, Duration.ofSeconds(1),
                 Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))),

@@ -19,7 +19,7 @@ Early. What works today, and how it was checked:
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
 | Flink submitter (SQL Gateway REST API) | works | unit tests against a fake gateway, and the orders example on a real local Flink 2.4.0 cluster (jobs `FINISHED` in the cluster, output as expected, a missing file reported with a readable message) |
-| Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a checkpoint is **not tested** |
+| Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a savepoint, and recovery after a TaskManager crash, were tested on a real cluster with no row lost or written twice (`scripts/flink-restart-test.sh`, not part of CI because it needs a Flink install) |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
 
@@ -77,7 +77,18 @@ output is a directory that new part files are added to, and a part file appears 
   window setting), outer joins (they change rows already sent). An inner join is allowed with a warning, because it
   keeps both inputs in memory for as long as the job runs.
 - A streaming run does not overwrite. It adds files.
-- Not claimed: what happens when a job restarts from a checkpoint. That is not tested yet.
+- Restart and recovery are covered by `scripts/flink-restart-test.sh /path/to/flink-2.4.0`. It starts a cluster,
+  and checks two cases on the stream example, with no row lost and none written twice:
+  - stop with a savepoint (`ktra stop JOBID --savepoint true`), add a file, start again with
+    `--from-savepoint PATH`
+  - `kill -9` of the TaskManager shortly after a new file arrives, then a new TaskManager. Flink restores the job from
+    its last checkpoint
+  Without the savepoint, a restarted job reads every file again, so the rows are written twice. The script shows
+  this too. The cluster needs a savepoint directory (`execution.checkpointing.savepoint-dir`) and, for crash
+  recovery, a restart strategy and a checkpoint directory.
+- These tests used one cluster on one machine, one parallel task, a local file system and the stream example. They
+  show the behavior for that setup. They do not prove it for other sources, sinks or file systems.
+- A crash can leave a hidden, unfinished part file (its name starts with a dot). Downstream readers do not see it.
 
 ## How it works
 
@@ -192,8 +203,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 ## Roadmap
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
-2. Streaming, next: Kafka input and output, windows for Group By, a restart-from-savepoint test, a Kubernetes operator
-   submitter.
+2. Streaming, next: Kafka input and output, windows for Group By, a Kubernetes operator submitter, a restart test with
+   more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
 4. Delta table input and output.
 

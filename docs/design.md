@@ -85,8 +85,12 @@ The input is a watched directory (`source.monitor-interval`), and the output add
 checkpoint completes. A streaming run appends and never overwrites. Jobs are started through the SQL Gateway without
 waiting, and are listed and stopped through it too.
 
-Not done: Kafka input and output, windows, and any claim about exactly-once delivery. The restart-from-checkpoint
-behavior has not been tested, so it is not claimed.
+A run can start from a savepoint (`--from-savepoint`), which stops files that were already read from being read again.
+Restart from a savepoint, and recovery from a TaskManager crash, were tested on a real cluster with no row lost or
+written twice (`scripts/flink-restart-test.sh`). That is for one cluster, one parallel task and a local file system, so
+it is not a general guarantee.
+
+Not done: Kafka input and output, windows, and a restart test with more than one parallel task or on object storage.
 
 ## Open questions
 
