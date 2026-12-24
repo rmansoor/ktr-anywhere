@@ -30,13 +30,35 @@ public final class KtrCompiler {
     private KtrCompiler() {
     }
 
+    /** Compiles a file. The schema file next to it (NAME.ktra.json) is used when it exists. */
     public static CompileResult compile(Path ktr, Map<String, String> parameters) throws IOException {
+        return compile(ktr, parameters, new CompileOptions(SchemaSidecar.load(SchemaSidecar.pathFor(ktr)), false));
+    }
+
+    public static CompileResult compile(Path ktr, Map<String, String> parameters, CompileOptions options)
+            throws IOException {
         try (InputStream in = Files.newInputStream(ktr)) {
-            return compile(in, ktr.getFileName().toString().replaceFirst("\\.ktr$", ""), parameters);
+            return compile(in, ktr.getFileName().toString().replaceFirst("\\.ktr$", ""), parameters, options);
         }
     }
 
     public static CompileResult compile(InputStream in, String fallbackName, Map<String, String> parameters) {
+        return compile(in, fallbackName, parameters, CompileOptions.defaults());
+    }
+
+    /** The Table Input steps of a file, with their queries and connections. */
+    public static List<TableInputRef> tableInputs(Path ktr, Map<String, String> parameters) throws IOException {
+        try (InputStream in = Files.newInputStream(ktr)) {
+            return TableSteps.scan(Xml.parse(in).getDocumentElement(), parameters);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Cannot read the transformation XML: " + e.getMessage(), e);
+        }
+    }
+
+    public static CompileResult compile(InputStream in, String fallbackName, Map<String, String> parameters,
+                                        CompileOptions options) {
         Document doc;
         try {
             doc = Xml.parse(in);
@@ -44,7 +66,7 @@ public final class KtrCompiler {
             return new CompileResult(null,
                     List.of(Diagnostic.error(null, "Cannot read the transformation XML: " + e.getMessage())));
         }
-        return new Run(doc.getDocumentElement(), fallbackName, parameters).execute();
+        return new Run(doc.getDocumentElement(), fallbackName, parameters, options).execute();
     }
 
     /** A step as read from the file. */
@@ -57,12 +79,14 @@ public final class KtrCompiler {
         private final Map<String, String> parameters;
         private final List<Diagnostic> diags = new ArrayList<>();
         private final Map<String, StepInfo> steps = new LinkedHashMap<>();
+        private final CompileOptions options;
         private Vars vars;
 
-        Run(Element root, String fallbackName, Map<String, String> parameters) {
+        Run(Element root, String fallbackName, Map<String, String> parameters, CompileOptions options) {
             this.root = root;
             this.fallbackName = fallbackName;
             this.parameters = parameters;
+            this.options = options;
         }
 
         CompileResult execute() {
@@ -100,7 +124,7 @@ public final class KtrCompiler {
                         Xml.text(s, "distribute", "Y").trim())));
             }
 
-            Steps converter = new Steps(vars, diags, steps);
+            Steps converter = new Steps(vars, diags, steps, options, TableSteps.connections(root));
             List<Node> nodes = new ArrayList<>();
             Map<String, Node> converted = new HashMap<>();
             for (StepInfo s : steps.values()) {
@@ -166,7 +190,7 @@ public final class KtrCompiler {
                     continue; // the unsupported step has its own error
                 }
                 StepInfo fromInfo = steps.get(h.from());
-                if (from instanceof Node.TextSink) {
+                if (from instanceof Node.Sink) {
                     diags.add(Diagnostic.error(h.from(), "An output step with an outgoing hop is not supported"));
                     continue;
                 }

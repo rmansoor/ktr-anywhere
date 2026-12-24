@@ -25,7 +25,20 @@ final class LocalSpark implements AutoCloseable {
                 .config("spark.driver.bindAddress", "127.0.0.1")
                 .config("spark.driver.host", "127.0.0.1")
                 .config("spark.sql.session.timeZone", "UTC")
+                .config("spark.sql.warehouse.dir", Path.of("target", "spark-warehouse").toAbsolutePath().toString())
                 .getOrCreate();
+    }
+
+    void sql(String statement) {
+        spark.sql(statement);
+    }
+
+    /** The rows of a query, each as its values joined with a bar. */
+    List<String> rows(String query) {
+        return spark.sql(query).collectAsList().stream()
+                .map(r -> java.util.stream.IntStream.range(0, r.size()).mapToObj(i -> String.valueOf(r.get(i)))
+                        .collect(java.util.stream.Collectors.joining("|")))
+                .sorted().toList();
     }
 
     void run(SqlProgram program) {

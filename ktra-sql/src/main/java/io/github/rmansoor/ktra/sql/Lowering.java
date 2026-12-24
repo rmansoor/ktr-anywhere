@@ -131,7 +131,17 @@ final class Lowering {
                 return List.of(new Cte(name, "SELECT " + cols + " FROM " + in(n, Edge.HEAD) + " UNION ALL SELECT "
                         + cols + " FROM " + in(n, Edge.TAIL)));
             }
-            case Node.TextSink t -> {
+            case Node.TableSource t -> {
+                if (!flavor.supportsTables()) {
+                    throw new io.github.rmansoor.ktra.ir.PlanException(n.id() + ": Table Input needs the Spark SQL "
+                            + "or Databricks dialect. Flink cannot query catalog tables yet");
+                }
+                String select = t.fields().stream().map(x -> "CAST(" + Sql.q(x.name()) + " AS "
+                        + flavor.type(x.type()) + ") AS " + Sql.q(x.name())).collect(Collectors.joining(", "));
+                return List.of(new Cte(name, "SELECT " + select + " FROM (" + t.sql() + ") AS q"
+                        + (t.limit() > 0 ? " LIMIT " + t.limit() : "")));
+            }
+            case Node.Sink s -> {
                 return List.of();
             }
         }

@@ -104,6 +104,16 @@ final class FlinkFlavor implements Flavor {
     }
 
     @Override
+    public boolean supportsTables() {
+        return false;
+    }
+
+    @Override
+    public String tableSinkStatement(Node.TableSink sink, String ctes, String input, List<Field> inSchema) {
+        throw new io.github.rmansoor.ktra.ir.PlanException("Table Output is not supported on Flink yet");
+    }
+
+    @Override
     public String sinkStatement(Node.TextSink sink, String sinkName, String ctes, String input,
                                 List<Field> inSchema, List<Node.SortKey> order, List<String> setup,
                                 List<Diagnostic> diagnostics) {

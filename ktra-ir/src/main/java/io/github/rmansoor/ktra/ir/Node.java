@@ -25,11 +25,17 @@ import java.util.Objects;
         @JsonSubTypes.Type(Node.Switch.class),
         @JsonSubTypes.Type(Node.Distinct.class),
         @JsonSubTypes.Type(Node.Concat.class),
+        @JsonSubTypes.Type(Node.TableSource.class),
+        @JsonSubTypes.Type(Node.TableSink.class),
         @JsonSubTypes.Type(Node.TextSink.class)
 })
 public sealed interface Node {
 
     String id();
+
+    /** A node that ends a data flow by writing it somewhere. */
+    sealed interface Sink extends Node permits TextSink, TableSink {
+    }
 
     enum Trim { NONE, LEFT, RIGHT, BOTH }
 
@@ -304,12 +310,47 @@ public sealed interface Node {
     }
 
     /**
+     * Kettle Table Input: the rows of a query on the warehouse. {@code fields} is the schema of the query, captured
+     * when the plan was made, because the query result type is not known from the SQL text. The query is wrapped in
+     * casts to these types, so a table that has changed fails the run instead of giving other types.
+     */
+    @JsonTypeName("tableSource")
+    record TableSource(String id, String sql, List<Field> fields, int limit) implements Node {
+        public TableSource {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(sql, "sql");
+            fields = List.copyOf(fields);
+        }
+    }
+
+    /** One column of the target table and the stream field that fills it. */
+    record ColumnMapping(String column, String stream) {
+        public ColumnMapping {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(stream, "stream");
+        }
+    }
+
+    /**
+     * Kettle Table Output: inserts the rows into a table. {@code table} is the full dotted name. With {@code truncate},
+     * the table content is replaced. Without column mappings, each stream field fills the table column with the same name.
+     */
+    @JsonTypeName("tableSink")
+    record TableSink(String id, String table, boolean truncate, List<ColumnMapping> columns) implements Sink {
+        public TableSink {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(table, "table");
+            columns = List.copyOf(columns);
+        }
+    }
+
+    /**
      * Writes delimited text to a directory of part files. {@code fields} fixes the columns and their order; an empty
      * list writes all input columns.
      */
     @JsonTypeName("textSink")
     record TextSink(String id, String path, String delimiter, String enclosure, boolean header,
-                    List<String> fields) implements Node {
+                    List<String> fields) implements Sink {
         public TextSink {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(path, "path");

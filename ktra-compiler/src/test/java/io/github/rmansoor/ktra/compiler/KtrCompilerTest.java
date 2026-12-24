@@ -267,4 +267,84 @@ class KtrCompilerTest {
                 .filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
         assertEquals(2, errors.size(), errors.toString());
     }
+
+    @Test
+    void tableExampleUsesTheSavedSchemaNextToTheFile() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("table/table.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Node.TableSource read = (Node.TableSource) r.plan().node("Read");
+        assertEquals("SELECT order_id, customer, qty, price, order_date\nFROM default.ktra_orders\nWHERE qty > 0",
+                read.sql());
+        assertEquals(DataType.DATE, read.fields().get(4).type());
+        Node.TableSink write = (Node.TableSink) r.plan().node("Write");
+        assertEquals("default.ktra_totals", write.table());
+        assertTrue(write.truncate());
+        assertTrue(write.columns().isEmpty());
+    }
+
+    @Test
+    void aTableInputWithoutASavedSchemaTellsTheUserWhatToRun() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("table/table.ktr"), Map.of(),
+                CompileOptions.defaults());
+        assertTrue(r.diagnostics().stream().anyMatch(d -> "Read".equals(d.node())
+                && d.message().contains("ktra schema")), r.diagnostics().toString());
+    }
+
+    @Test
+    void aChangedQueryInvalidatesTheSavedSchema() throws IOException {
+        SchemaSidecar saved = SchemaSidecar.load(EXAMPLES.resolve("table/table.ktra.json"));
+        SchemaSidecar.Entry old = saved.steps().get("Read");
+        SchemaSidecar stale = SchemaSidecar.empty().with("Read",
+                new SchemaSidecar.Entry(SchemaSidecar.hash("SELECT 1"), old.origin(), old.fields()));
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("table/table.ktr"), Map.of(),
+                new CompileOptions(stale, false));
+        assertTrue(r.diagnostics().stream().anyMatch(d -> d.message().contains("query changed")),
+                r.diagnostics().toString());
+    }
+
+    @Test
+    void parametersInTheQueryDoNotInvalidateTheSchema() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("table/table.ktr"), Map.of("SCHEMA", "prod.sales"));
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        assertTrue(((Node.TableSource) r.plan().node("Read")).sql().contains("FROM prod.sales.ktra_orders"));
+        assertEquals("prod.sales.ktra_totals", ((Node.TableSink) r.plan().node("Write")).table());
+        List<TableInputRef> refs = KtrCompiler.tableInputs(EXAMPLES.resolve("table/table.ktr"),
+                Map.of("SCHEMA", "prod.sales"));
+        assertEquals(1, refs.size());
+        assertTrue(refs.get(0).resolvedSql().contains("prod.sales.ktra_orders"));
+        assertTrue(refs.get(0).templateSql().contains("${SCHEMA}"));
+        assertEquals("DATABRICKS", refs.get(0).connectionType());
+    }
+
+    @Test
+    void aConnectionThatIsNotDatabricksIsRefusedUnlessAllowed() throws IOException {
+        String xml = java.nio.file.Files.readString(EXAMPLES.resolve("table/table.ktr"))
+                .replace("<type>DATABRICKS</type>", "<type>ORACLE</type>");
+        SchemaSidecar saved = SchemaSidecar.load(EXAMPLES.resolve("table/table.ktra.json"));
+        CompileResult refused = KtrCompiler.compile(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)),
+                "t", Map.of(), new CompileOptions(saved, false));
+        assertTrue(refused.diagnostics().stream().anyMatch(d -> d.message().contains("ORACLE")),
+                refused.diagnostics().toString());
+        CompileResult allowed = KtrCompiler.compile(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)),
+                "t", Map.of(), new CompileOptions(saved, true));
+        assertFalse(allowed.hasErrors(), allowed.diagnostics().toString());
+    }
+
+    @Test
+    void tableNamesAndOptionsAreChecked() throws IOException {
+        String base = java.nio.file.Files.readString(EXAMPLES.resolve("table/table.ktr"));
+        SchemaSidecar saved = SchemaSidecar.load(EXAMPLES.resolve("table/table.ktra.json"));
+        String injected = base.replace("<table>ktra_totals</table>", "<table>t; DROP TABLE x</table>");
+        assertTrue(KtrCompiler.compile(new ByteArrayInputStream(injected.getBytes(StandardCharsets.UTF_8)), "t",
+                Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
+                .anyMatch(d -> d.message().contains("not valid")));
+        String partitioned = base.replace("<partitioning_enabled>N", "<partitioning_enabled>Y");
+        assertTrue(KtrCompiler.compile(new ByteArrayInputStream(partitioned.getBytes(StandardCharsets.UTF_8)), "t",
+                Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
+                .anyMatch(d -> d.message().contains("partitioning_enabled")));
+        String eachRow = base.replace("<execute_each_row>N", "<execute_each_row>Y");
+        assertTrue(KtrCompiler.compile(new ByteArrayInputStream(eachRow.getBytes(StandardCharsets.UTF_8)), "t",
+                Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
+                .anyMatch(d -> d.message().contains("each row")));
+    }
 }

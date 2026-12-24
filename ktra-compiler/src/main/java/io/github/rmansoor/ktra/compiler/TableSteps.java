@@ -1,0 +1,163 @@
+package io.github.rmansoor.ktra.compiler;
+
+import io.github.rmansoor.ktra.ir.DataType;
+import io.github.rmansoor.ktra.ir.Field;
+import io.github.rmansoor.ktra.ir.Node;
+import org.w3c.dom.Element;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/** Table Input and Table Output, as queries and inserts on tables of the warehouse. */
+final class TableSteps {
+
+    /** One to three dot-separated name parts, such as catalog.schema.table. */
+    private static final Pattern TABLE_NAME = Pattern.compile("[A-Za-z0-9_$\\-]+(\\.[A-Za-z0-9_$\\-]+){0,2}");
+
+    private TableSteps() {
+    }
+
+    static Map<String, Ctx.Conn> connections(Element root) {
+        Map<String, Ctx.Conn> out = new HashMap<>();
+        for (Element c : Xml.children(root, "connection")) {
+            String name = Xml.text(c, "name", "").trim();
+            out.put(name, new Ctx.Conn(name, Xml.text(c, "type", "").trim(), Xml.text(c, "server", "").trim()));
+        }
+        return out;
+    }
+
+    /** Finds the Table Input steps without compiling the transformation. */
+    static List<TableInputRef> scan(Element root, Map<String, String> parameters) {
+        Map<String, String> values = new HashMap<>();
+        for (Element p : Xml.children(Xml.child(root, "parameters"), "parameter")) {
+            String dflt = Xml.text(p, "default_value");
+            if (dflt != null) {
+                values.put(Xml.text(p, "name", "").trim(), dflt);
+            }
+        }
+        values.putAll(parameters);
+        Vars vars = new Vars(values);
+        Map<String, Ctx.Conn> conns = connections(root);
+        List<TableInputRef> out = new ArrayList<>();
+        for (Element s : Xml.children(root, "step")) {
+            if (!"TableInput".equals(Xml.text(s, "type", "").trim())) {
+                continue;
+            }
+            String template = Xml.text(s, "sql", "");
+            String resolved = Xml.yes(s, "variables_active") ? vars.apply(template) : template;
+            Ctx.Conn conn = conns.get(Xml.text(s, "connection", "").trim());
+            out.add(new TableInputRef(Xml.text(s, "name", "").trim(), template, clean(resolved),
+                    conn == null ? "" : conn.name(), conn == null ? "" : conn.type(),
+                    conn == null ? "" : conn.server()));
+        }
+        return out;
+    }
+
+    /** A query without the trailing semicolon, so that it can be used inside a subquery. */
+    static String clean(String sql) {
+        String t = sql.strip();
+        while (t.endsWith(";")) {
+            t = t.substring(0, t.length() - 1).stripTrailing();
+        }
+        return t;
+    }
+
+    private static boolean connectionOk(Ctx c, KtrCompiler.StepInfo s) {
+        String name = Xml.text(s.el(), "connection", "").trim();
+        Ctx.Conn conn = c.connections.get(name);
+        if (conn == null) {
+            c.error(s.name(), "The connection '" + name + "' is not defined in the transformation");
+            return false;
+        }
+        if (!"DATABRICKS".equalsIgnoreCase(conn.type()) && !c.options.allowForeignConnections()) {
+            c.error(s.name(), "The connection '" + name + "' is a " + conn.type() + " connection. The query would "
+                    + "run on the Databricks warehouse, not on that database, and SQL written for another "
+                    + "database often does not work there. Use a Databricks connection, or compile with "
+                    + "--allow-foreign-connections if the SQL is valid on Databricks");
+            return false;
+        }
+        return true;
+    }
+
+    static Node tableInput(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = connectionOk(c, s);
+        if (Xml.yes(el, "execute_each_row")) {
+            c.error(s.name(), "'Execute for each row' is not supported");
+            ok = false;
+        }
+        if (!Xml.isBlank(Xml.text(el, "lookup"))) {
+            c.error(s.name(), "Insert data from another step is not supported");
+            ok = false;
+        }
+        String template = Xml.text(el, "sql", "");
+        if (Xml.isBlank(template)) {
+            c.error(s.name(), "The query is empty");
+            return null;
+        }
+        String sql = clean(Xml.yes(el, "variables_active") ? c.vars.apply(template) : template);
+        int limit = 0;
+        try {
+            limit = Integer.parseInt(c.text(el, "limit", "0").trim().isEmpty() ? "0" : c.text(el, "limit", "0").trim());
+        } catch (NumberFormatException e) {
+            c.error(s.name(), "The row limit is not a number");
+            ok = false;
+        }
+        SchemaSidecar.Entry entry = c.options.sidecar().steps().get(s.name());
+        if (entry == null) {
+            c.error(s.name(), "The columns of this query are not known. Run: ktra schema <file>");
+            return null;
+        }
+        if (!entry.sqlHash().equals(SchemaSidecar.hash(template))) {
+            c.error(s.name(), "The query changed since the schema was saved. Run: ktra schema <file>");
+            return null;
+        }
+        List<Field> fields = new ArrayList<>();
+        for (SchemaSidecar.Column col : entry.fields()) {
+            try {
+                fields.add(new Field(col.name(), DataType.fromKettle(col.type())));
+            } catch (IllegalArgumentException e) {
+                c.error(s.name(), "Column '" + col.name() + "': " + e.getMessage());
+                ok = false;
+            }
+        }
+        return ok ? new Node.TableSource(s.name(), sql, fields, limit) : null;
+    }
+
+    static Node tableOutput(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = connectionOk(c, s);
+        String[] refused = {"partitioning_enabled", "tablename_in_field", "tablename_in_table", "ignore_errors",
+                "return_keys"};
+        for (String flag : refused) {
+            if (Xml.yes(el, flag)) {
+                c.error(s.name(), "The option '" + flag + "' is not supported");
+                ok = false;
+            }
+        }
+        String schema = c.text(el, "schema", "").trim();
+        String table = c.text(el, "table", "").trim();
+        String full = schema.isEmpty() ? table : schema + "." + table;
+        if (table.isEmpty() || !TABLE_NAME.matcher(full).matches()) {
+            c.error(s.name(), "The table name '" + full + "' is not valid. Use up to three parts, such as "
+                    + "catalog.schema.table, with letters, digits, _, $ and - only");
+            ok = false;
+        }
+        List<Node.ColumnMapping> cols = new ArrayList<>();
+        if (Xml.yes(el, "specify_fields")) {
+            for (Element f : Xml.children(Xml.child(el, "fields"), "field")) {
+                cols.add(new Node.ColumnMapping(Xml.text(f, "column_name", "").trim(),
+                        Xml.text(f, "stream_name", "").trim()));
+            }
+            if (cols.isEmpty()) {
+                c.error(s.name(), "'Specify database fields' is on, but no fields are listed");
+                ok = false;
+            }
+        }
+        return ok ? new Node.TableSink(s.name(), full, Xml.yes(el, "truncate"), cols) : null;
+    }
+}

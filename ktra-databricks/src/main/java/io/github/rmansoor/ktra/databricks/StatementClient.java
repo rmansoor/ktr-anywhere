@@ -10,6 +10,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Client for the Databricks SQL Statement Execution API ({@code /api/2.0/sql/statements}). It works with serverless
@@ -72,6 +74,37 @@ public final class StatementClient {
 
     public Status status(String statementId) throws IOException {
         return parse(send(request("/api/2.0/sql/statements/" + encode(statementId)).GET()));
+    }
+
+    /**
+     * Runs a statement that returns a small result, waits for it, and returns the rows as text. The first result
+     * chunk only. Meant for DESCRIBE and similar statements.
+     */
+    public List<List<String>> query(String sql, Duration timeout) throws IOException, InterruptedException {
+        Status s = submit(sql);
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!s.state().isTerminal()) {
+            if (System.nanoTime() > deadline) {
+                cancel(s.statementId());
+                throw new IOException("The statement did not finish within " + timeout);
+            }
+            Thread.sleep(1000);
+            s = status(s.statementId());
+        }
+        if (s.state() != State.SUCCEEDED) {
+            throw new IOException("The statement " + s.state() + (s.error() == null ? "" : ": " + s.error()));
+        }
+        JsonNode data = JSON.readTree(send(request("/api/2.0/sql/statements/" + encode(s.statementId())).GET()))
+                .path("result").path("data_array");
+        List<List<String>> rows = new ArrayList<>();
+        for (JsonNode row : data) {
+            List<String> cells = new ArrayList<>();
+            for (JsonNode cell : row) {
+                cells.add(cell.isNull() ? null : cell.asText());
+            }
+            rows.add(cells);
+        }
+        return rows;
     }
 
     public Status cancel(String statementId) throws IOException {

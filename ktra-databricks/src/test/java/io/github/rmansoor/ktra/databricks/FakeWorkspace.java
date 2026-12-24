@@ -23,6 +23,8 @@ final class FakeWorkspace implements AutoCloseable {
     /** Decides the state reported for the n-th poll (0 = the submit response) of a statement. */
     Function<Integer, String> states = n -> n == 0 ? "RUNNING" : "SUCCEEDED";
     int pollsPerStatement = 0;
+    /** Rows returned for a finished statement. */
+    volatile List<List<String>> resultRows = List.of();
     private int statements = 0;
     private final List<Integer> polls = new ArrayList<>();
     private final HttpServer server;
@@ -57,6 +59,12 @@ final class FakeWorkspace implements AutoCloseable {
             polls.set(idx, polls.get(idx) + 1);
             String state = states.apply(polls.get(idx));
             json = status(id, state, state.equals("FAILED") ? "BAD_REQUEST syntax error near 'x'" : null);
+            if (state.equals("SUCCEEDED") && !resultRows.isEmpty()) {
+                String rows = resultRows.stream().map(r -> r.stream()
+                        .map(c -> c == null ? "null" : "\"" + c + "\"").collect(java.util.stream.Collectors.joining(",",
+                                "[", "]"))).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+                json = json.substring(0, json.length() - 1) + ",\"result\":{\"data_array\":" + rows + "}}";
+            }
         } else {
             code = 404;
             json = "{\"message\":\"no such path\"}";

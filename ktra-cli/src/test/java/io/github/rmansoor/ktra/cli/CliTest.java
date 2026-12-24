@@ -62,4 +62,25 @@ class CliTest {
         assertEquals(2, r.code());
         assertTrue(r.err().contains("usage: ktra"), r.err());
     }
+
+    @Test
+    void checkUsesTheSavedSchemaOfTheTableExample() {
+        Result r = run("check", "../examples/table/table.ktr");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().startsWith("OK: 4 steps, 1 output(s)"), r.out());
+    }
+
+    @Test
+    void schemaOnAFileWithoutTableInputDoesNothing() {
+        Result r = run("schema", "../examples/orders/orders.ktr");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().contains("no Table Input step") || r.out().contains("There is no Table Input"), r.out());
+    }
+
+    @Test
+    void schemaNeedsAWorkspace() {
+        Result r = run("schema", "../examples/table/table.ktr");
+        assertEquals(2, r.code());
+        assertTrue(r.err().contains("--host"), r.err());
+    }
 }

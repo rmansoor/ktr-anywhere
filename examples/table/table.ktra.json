@@ -1,0 +1,30 @@
+{
+  "version" : 1,
+  "steps" : {
+    "Read" : {
+      "sqlHash" : "sha256:9319549cca7b0b36dda897ce10f0197ab844928ea90334d416aeaf965cd3f607",
+      "origin" : "described",
+      "fields" : [ {
+        "name" : "order_id",
+        "type" : "Integer",
+        "source" : "bigint"
+      }, {
+        "name" : "customer",
+        "type" : "String",
+        "source" : "string"
+      }, {
+        "name" : "qty",
+        "type" : "Integer",
+        "source" : "bigint"
+      }, {
+        "name" : "price",
+        "type" : "Number",
+        "source" : "double"
+      }, {
+        "name" : "order_date",
+        "type" : "Date",
+        "source" : "date"
+      } ]
+    }
+  }
+}

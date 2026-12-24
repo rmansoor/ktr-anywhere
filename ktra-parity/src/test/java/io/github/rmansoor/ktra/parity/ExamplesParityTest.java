@@ -129,4 +129,24 @@ class ExamplesParityTest {
         assertEquals(exp.stream().skip(1).sorted().toList(),
                 actualBody("concat", "concat_people").stream().sorted().toList());
     }
+
+    @Test
+    void tableInputAndOutputReadAndWriteTables() throws IOException {
+        spark.sql("DROP TABLE IF EXISTS default.ktra_orders");
+        spark.sql("DROP TABLE IF EXISTS default.ktra_totals");
+        spark.sql("CREATE TABLE default.ktra_orders (order_id BIGINT, customer STRING, qty BIGINT, price DOUBLE, "
+                + "order_date DATE) USING parquet");
+        spark.sql("INSERT INTO default.ktra_orders VALUES (1,'Acme',2,10.5,DATE'2024-01-15'),"
+                + "(2,'Globex',1,99.0,DATE'2024-02-01'),(3,'Acme',3,4.0,DATE'2024-03-20'),"
+                + "(4,'Initech',0,15.0,DATE'2024-03-21'),(5,'Globex',5,2.0,DATE'2023-12-31'),"
+                + "(7,'Initech',2,20.0,DATE'2024-06-30'),(8,'Acme',-1,10.0,DATE'2024-07-01')");
+        spark.sql("CREATE TABLE default.ktra_totals (customer STRING, units BIGINT, orders BIGINT) USING parquet");
+        spark.sql("INSERT INTO default.ktra_totals VALUES ('Stale', 9, 9)");
+        Path dir = EXAMPLES.resolve("table");
+        SqlProgram program = SqlBackend.lower(KtrCompiler.compile(dir.resolve("table.ktr"), Map.of()).planOrThrow(),
+                Dialect.SPARK);
+        spark.run(program);
+        assertEquals(List.of("Acme|5|2", "Globex|6|2", "Initech|2|1"),
+                spark.rows("SELECT customer, units, orders FROM default.ktra_totals"));
+    }
 }

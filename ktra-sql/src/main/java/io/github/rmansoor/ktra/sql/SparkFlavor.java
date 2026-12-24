@@ -124,6 +124,28 @@ final class SparkFlavor implements Flavor {
     }
 
     @Override
+    public boolean supportsTables() {
+        return true;
+    }
+
+    @Override
+    public String tableSinkStatement(Node.TableSink sink, String ctes, String input, List<Field> inSchema) {
+        List<Node.ColumnMapping> map = sink.columns().isEmpty()
+                ? inSchema.stream().map(x -> new Node.ColumnMapping(x.name(), x.name())).toList() : sink.columns();
+        String target = map.stream().map(m -> Sql.q(m.column())).collect(Collectors.joining(", "));
+        String select = map.stream().map(m -> Sql.q(m.stream())).collect(Collectors.joining(", "));
+        return "INSERT " + (sink.truncate() ? "OVERWRITE " : "INTO ") + tableName(sink.table())
+                + " (" + target + ")\n"
+                + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
+                + "SELECT " + select + " FROM " + Sql.q(input);
+    }
+
+    /** A dotted table name with each part quoted. The parts were checked by the compiler. */
+    static String tableName(String dotted) {
+        return java.util.Arrays.stream(dotted.split("\\.")).map(Sql::q).collect(Collectors.joining("."));
+    }
+
+    @Override
     public String sinkStatement(Node.TextSink sink, String sinkName, String ctes, String input,
                                 List<Field> inSchema, List<Node.SortKey> order, List<String> setup,
                                 List<Diagnostic> diagnostics) {

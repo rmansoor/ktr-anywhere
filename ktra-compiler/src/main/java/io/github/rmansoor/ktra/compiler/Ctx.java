@@ -12,11 +12,20 @@ final class Ctx {
     final Vars vars;
     final List<Diagnostic> diags;
     final Map<String, KtrCompiler.StepInfo> steps;
+    final CompileOptions options;
+    final Map<String, Conn> connections;
 
-    Ctx(Vars vars, List<Diagnostic> diags, Map<String, KtrCompiler.StepInfo> steps) {
+    /** A database connection of the transformation. Only the type and host are used. */
+    record Conn(String name, String type, String server) {
+    }
+
+    Ctx(Vars vars, List<Diagnostic> diags, Map<String, KtrCompiler.StepInfo> steps, CompileOptions options,
+        Map<String, Conn> connections) {
         this.vars = vars;
         this.diags = diags;
         this.steps = steps;
+        this.options = options;
+        this.connections = connections;
     }
 
     void error(String step, String message) {

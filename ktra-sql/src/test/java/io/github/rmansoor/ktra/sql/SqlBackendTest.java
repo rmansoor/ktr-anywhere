@@ -87,4 +87,17 @@ class SqlBackendTest {
         assertTrue(sql.endsWith("ORDER BY s.`n` DESC NULLS LAST"), sql);
         assertFalse(sql.substring(0, sql.indexOf("SELECT s.")).contains("ORDER BY"), sql);
     }
+
+    @Test
+    void flinkRefusesTableNodesAndSparkWritesAnInsert() {
+        Node src = new Node.TableSource("t", "SELECT a FROM x", List.of(new io.github.rmansoor.ktra.ir.Field("a",
+                DataType.INTEGER)), 0);
+        Node sink = new Node.TableSink("w", "main.s.out", true, List.of());
+        Plan plan = new Plan(Plan.CURRENT_VERSION, "t", List.of(src, sink), List.of(Edge.of("t", "w")));
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.rmansoor.ktra.ir.PlanException.class,
+                () -> SqlBackend.lower(plan, Dialect.FLINK));
+        String sql = SqlBackend.lower(plan, Dialect.DATABRICKS).statements().get(0).sql();
+        assertTrue(sql.startsWith("INSERT OVERWRITE `main`.`s`.`out` (`a`)"), sql);
+        assertTrue(sql.contains("SELECT CAST(`a` AS BIGINT) AS `a` FROM (SELECT a FROM x) AS q"), sql);
+    }
 }

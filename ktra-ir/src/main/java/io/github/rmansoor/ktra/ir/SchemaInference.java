@@ -39,6 +39,21 @@ public final class SchemaInference {
                 requireDistinct(node.id(), fields);
                 return fields;
             }
+            case Node.TableSource t -> {
+                List<Field> fields = new ArrayList<>(t.fields());
+                if (fields.isEmpty()) {
+                    throw new PlanException(node.id() + ": the query has no columns");
+                }
+                requireDistinct(node.id(), fields);
+                return fields;
+            }
+            case Node.TableSink t -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                for (Node.ColumnMapping m : t.columns()) {
+                    find(in, m.stream(), node.id());
+                }
+                return in;
+            }
             case Node.Filter f -> {
                 List<Field> in = input(plan, node, Edge.IN, done);
                 typeOf(f.condition(), in, node.id());

@@ -37,7 +37,7 @@ public final class SqlBackend {
         Lowering lowering = new Lowering(plan, flavor, schemas, setup);
 
         List<SqlProgram.SinkStatement> statements = new ArrayList<>();
-        for (Node.TextSink sink : plan.sinks()) {
+        for (Node.Sink sink : plan.sinks()) {
             Set<String> needed = ancestors(plan, sink.id());
             List<String> ctes = new ArrayList<>();
             for (Node n : plan.topologicalOrder()) {
@@ -58,8 +58,18 @@ public final class SqlBackend {
                         + "aggregation on other keys, or a calculation that overwrites a sort field) does not keep "
                         + "the order. The output is not sorted"));
             }
-            String sql = flavor.sinkStatement(sink, lowering.name(sink), String.join(",\n     ", ctes), lowering.ref(in),
-                    inSchema, order, setup, diags);
+            String withClause = String.join(",\n     ", ctes);
+            String sql = switch (sink) {
+                case Node.TextSink text -> flavor.sinkStatement(text, lowering.name(sink), withClause,
+                        lowering.ref(in), inSchema, order, setup, diags);
+                case Node.TableSink table -> {
+                    if (!flavor.supportsTables()) {
+                        throw new io.github.rmansoor.ktra.ir.PlanException(sink.id()
+                                + ": Table Output needs the Spark SQL or Databricks dialect");
+                    }
+                    yield flavor.tableSinkStatement(table, withClause, lowering.ref(in), inSchema);
+                }
+            };
             statements.add(new SqlProgram.SinkStatement(sink.id(), sql));
         }
         checkPaths(plan, dialect, diags);

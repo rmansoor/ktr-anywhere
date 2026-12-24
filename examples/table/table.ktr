@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>table_totals</name>
+    <description>Reads a table, totals per customer, writes another table.</description>
+  </info>
+  <parameters>
+    <parameter><name>SCHEMA</name><default_value>default</default_value></parameter>
+  </parameters>
+  <connection>
+    <name>databricks</name>
+    <server>dbc-example.cloud.databricks.com</server>
+    <type>DATABRICKS</type>
+    <access>Native</access>
+    <database>default</database>
+    <port>443</port>
+    <username>token</username>
+    <password>Encrypted </password>
+  </connection>
+  <order>
+    <hop><from>Read</from><to>Sort</to><enabled>Y</enabled></hop>
+    <hop><from>Sort</from><to>Totals</to><enabled>Y</enabled></hop>
+    <hop><from>Totals</from><to>Write</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read</name>
+    <type>TableInput</type>
+    <connection>databricks</connection>
+    <sql>SELECT order_id, customer, qty, price, order_date
+FROM ${SCHEMA}.ktra_orders
+WHERE qty &gt; 0</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <lazy_conversion_active>N</lazy_conversion_active>
+  </step>
+  <step>
+    <name>Sort</name>
+    <type>SortRows</type>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field><name>customer</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
+    </fields>
+  </step>
+  <step>
+    <name>Totals</name>
+    <type>GroupBy</type>
+    <all_rows>N</all_rows>
+    <add_linenr>N</add_linenr>
+    <give_back_row>N</give_back_row>
+    <group><field><name>customer</name></field></group>
+    <fields>
+      <field><aggregate>units</aggregate><subject>qty</subject><type>SUM</type></field>
+      <field><aggregate>orders</aggregate><subject>order_id</subject><type>COUNT_ANY</type></field>
+    </fields>
+  </step>
+  <step>
+    <name>Write</name>
+    <type>TableOutput</type>
+    <connection>databricks</connection>
+    <schema>${SCHEMA}</schema>
+    <table>ktra_totals</table>
+    <commit>1000</commit>
+    <truncate>Y</truncate>
+    <ignore_errors>N</ignore_errors>
+    <use_batch>Y</use_batch>
+    <specify_fields>N</specify_fields>
+    <partitioning_enabled>N</partitioning_enabled>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>N</tablename_in_table>
+    <return_keys>N</return_keys>
+  </step>
+</transformation>

@@ -14,11 +14,12 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 20 step types (table below) | unit tests on the example transformations |
+| `.ktr` to plan compiler | 22 step types (table below) | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
 | Flink streaming | not started | |
+| Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
 
 ## Quick start
@@ -86,10 +87,41 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Unique Rows | whole-row comparison, with an optional count field. Not "compare some fields" or "redirect duplicates" |
 | Number Ranges | `lower <= x < upper`, matching values joined with a comma, fallback value |
 | Concat Fields | formatted mode (enclosing and quote doubling as Text File Output does it) and fast data dump, null text, removal of the used fields. Not trim, padding, number formats or locale symbols |
+| Table Input | a query on the warehouse (Databricks and Spark only). Needs the saved schema, see "Table Input and Output" below. Not "execute for each row" or "insert data from step" |
+| Table Output | `INSERT INTO` a table, `INSERT OVERWRITE` with "truncate". Fields go in by name, or as mapped with "specify database fields". Not partitioning, table name from a field, ignore errors or return keys |
 | Dummy | passes rows on |
 | Text File Output | written as a directory of part files, not one file. Not "force the enclosure", padding or fast dump (these are errors) |
 
 Everything else is reported as unsupported by `ktra check`.
+
+## Table Input and Output
+
+Kettle finds the columns of a Table Input query when it runs. A plan needs them earlier, so they are saved in a file
+next to the transformation (`orders.ktr` has `orders.ktra.json`):
+
+```
+ktra schema orders.ktr -P SCHEMA=main.sales --host ... --warehouse ... --token-ref file:~/.ktra/databricks-token
+git add orders.ktra.json
+ktra check orders.ktr          # offline, uses the saved file
+ktra run orders.ktr -P SCHEMA=main.sales ...
+```
+
+- `ktra schema` asks the warehouse for the columns with `DESCRIBE QUERY`. That does not run the query.
+- The file stores a hash of the query as written, so `ktra check` finds a changed query without a connection. A
+  parameter inside the query does not change the hash, so one file serves dev and prod.
+- `ktra run` describes the query again before it submits anything and stops when a column was added, removed or
+  changed type. Run `ktra schema` again, review the change, and commit it.
+- The query is wrapped in casts to the saved types, so a table that changed fails the run instead of giving other
+  types.
+- A hand-written file (`"origin": "declared"`) works the same way, and is the only option without a connection.
+- The connection in the `.ktr` must be a Databricks connection, because the query runs on the warehouse and not on the
+  database named there. Other types are refused unless you pass `--allow-foreign-connections true`.
+- If the connection's host is not the workspace you are using, the command stops. Pass `--allow-host-mismatch true`
+  to go on.
+- Spark types map to Kettle types: integer types to Integer, float and double to Number, decimal to BigNumber,
+  string types to String, boolean to Boolean, date and timestamp types to Date. Arrays, maps, structs, binary and
+  intervals are refused with the column name. Cast them in the query.
+- Not on Flink: it cannot query catalog tables yet.
 
 ## Kettle behavior that this engine keeps
 
@@ -126,8 +158,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
 2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
-3. More steps: Table Input and Output (as queries on catalog tables; the output column types are not known without
-   running the query), Add Sequence, Row Generator.
+3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
 4. Delta table input and output.
 
 ## Layout

@@ -1,7 +1,11 @@
 package io.github.rmansoor.ktra.cli;
 
 import io.github.rmansoor.ktra.compiler.CompileResult;
+import io.github.rmansoor.ktra.compiler.CompileOptions;
 import io.github.rmansoor.ktra.compiler.KtrCompiler;
+import io.github.rmansoor.ktra.compiler.SchemaSidecar;
+import io.github.rmansoor.ktra.compiler.TableInputRef;
+import io.github.rmansoor.ktra.databricks.SchemaResolver;
 import io.github.rmansoor.ktra.databricks.Auth;
 import io.github.rmansoor.ktra.databricks.ProgramRunner;
 import io.github.rmansoor.ktra.databricks.Secret;
@@ -32,7 +36,9 @@ public final class Cli {
               check   Compile and print every diagnostic. Exit 1 when the transformation cannot run.
               plan    Print the engine-neutral plan as JSON.
               sql     Print the Spark SQL. Option: --dialect databricks (default) | spark
-              run     Run on a Databricks SQL warehouse (serverless works).
+              run     Run on a Databricks SQL warehouse (serverless works). Checks the Table Input schemas first.
+              schema  Read the columns of every Table Input query from the warehouse and save them next to the
+                      file (NAME.ktra.json). Needs the same options as run, and changes nothing else.
 
             options:
               -P name=value        Set a transformation parameter (repeatable).
@@ -42,6 +48,8 @@ public final class Cli {
               --client-id ID       Use OAuth machine-to-machine with this service principal ID.
               --secret-ref REF     Where the OAuth client secret is. Default env:DATABRICKS_CLIENT_SECRET.
               --timeout-minutes N  Cancel a statement that runs longer than N minutes. Default 60.
+              --allow-foreign-connections true
+                                   Accept Table Input and Output on a connection that is not a Databricks connection.
             """;
 
     private final PrintStream out;
@@ -80,7 +88,12 @@ public final class Cli {
             }
         }
         try {
-            CompileResult r = KtrCompiler.compile(file, params);
+            if (command.equals("schema")) {
+                return schema(file, params, opts);
+            }
+            CompileOptions options = new CompileOptions(SchemaSidecar.load(SchemaSidecar.pathFor(file)),
+                    "true".equalsIgnoreCase(opts.get("allow-foreign-connections")));
+            CompileResult r = KtrCompiler.compile(file, params, options);
             r.diagnostics().forEach(d -> err.println(d));
             if (r.hasErrors()) {
                 err.println("The transformation cannot run on this engine yet.");
@@ -103,7 +116,7 @@ public final class Cli {
                     return 0;
                 }
                 case "run" -> {
-                    return runOnDatabricks(r, opts);
+                    return runOnDatabricks(file, params, r, opts);
                 }
                 default -> {
                     err.println("Unknown command: " + command);
@@ -117,12 +130,17 @@ public final class Cli {
         }
     }
 
-    private int runOnDatabricks(CompileResult r, Map<String, String> opts) throws Exception {
+    /** The workspace and client described by the command line options. */
+    private record Workspace(URI host, StatementClient client) {
+    }
+
+    /** Builds the client from the options, or returns null after printing what is missing. */
+    private Workspace workspace(Map<String, String> opts, String command) {
         String host = opts.getOrDefault("host", System.getenv("DATABRICKS_HOST"));
         String warehouse = opts.getOrDefault("warehouse", System.getenv("DATABRICKS_WAREHOUSE_ID"));
         if (host == null || warehouse == null) {
-            err.println("run needs --host and --warehouse (or DATABRICKS_HOST and DATABRICKS_WAREHOUSE_ID)");
-            return 2;
+            err.println(command + " needs --host and --warehouse (or DATABRICKS_HOST and DATABRICKS_WAREHOUSE_ID)");
+            return null;
         }
         URI hostUri = URI.create(host);
         Auth auth;
@@ -132,10 +150,72 @@ public final class Cli {
         } else {
             auth = Auth.pat(new Secret.Ref(opts.getOrDefault("token-ref", "env:DATABRICKS_TOKEN")));
         }
+        return new Workspace(hostUri, new StatementClient(hostUri, auth, warehouse));
+    }
+
+    /** Reads the columns of every Table Input query from the warehouse and saves them next to the file. */
+    private int schema(Path file, Map<String, String> params, Map<String, String> opts) throws Exception {
+        List<TableInputRef> refs = KtrCompiler.tableInputs(file, params);
+        if (refs.isEmpty()) {
+            out.println("There is no Table Input step in " + file.getFileName() + ". Nothing to do.");
+            return 0;
+        }
+        Workspace ws = workspace(opts, "schema");
+        if (ws == null) {
+            return 2;
+        }
+        String mismatch = SchemaResolver.hostMismatch(refs, ws.host());
+        if (mismatch != null && !"true".equalsIgnoreCase(opts.get("allow-host-mismatch"))) {
+            err.println(mismatch);
+            err.println("Use --allow-host-mismatch true to go on.");
+            return 1;
+        }
+        Path sidecarFile = SchemaSidecar.pathFor(file);
+        SchemaSidecar sidecar = SchemaSidecar.load(sidecarFile);
+        SchemaResolver resolver = new SchemaResolver(ws.client());
+        for (TableInputRef ref : refs) {
+            SchemaSidecar.Entry entry = resolver.capture(ref);
+            List<String> changes = sidecar.steps().containsKey(ref.step())
+                    ? SchemaResolver.compare(ref.step(), sidecar.steps().get(ref.step()).fields(), entry.fields())
+                    : List.of();
+            out.println("[" + ref.step() + "]");
+            entry.fields().forEach(c -> out.println("  " + c.name() + "  " + c.source() + "  ->  " + c.type()));
+            changes.forEach(c -> out.println("  changed: " + c));
+            sidecar = sidecar.with(ref.step(), entry);
+        }
+        sidecar.save(sidecarFile);
+        out.println("Wrote " + sidecarFile.getFileName());
+        return 0;
+    }
+
+    private int runOnDatabricks(Path file, Map<String, String> params, CompileResult r, Map<String, String> opts)
+            throws Exception {
+        Workspace ws = workspace(opts, "run");
+        if (ws == null) {
+            return 2;
+        }
+        List<TableInputRef> refs = KtrCompiler.tableInputs(file, params);
+        if (!refs.isEmpty()) {
+            String mismatch = SchemaResolver.hostMismatch(refs, ws.host());
+            if (mismatch != null && !"true".equalsIgnoreCase(opts.get("allow-host-mismatch"))) {
+                err.println(mismatch);
+                err.println("Use --allow-host-mismatch true to go on.");
+                return 1;
+            }
+            List<String> drift = new SchemaResolver(ws.client()).drift(refs,
+                    SchemaSidecar.load(SchemaSidecar.pathFor(file)));
+            if (!drift.isEmpty()) {
+                err.println("The tables have changed since the schema was saved:");
+                drift.forEach(d -> err.println("  " + d));
+                err.println("Run 'ktra schema', review the change, and commit the new schema file.");
+                return 1;
+            }
+            out.println("Schema check: OK");
+        }
         SqlProgram program = SqlBackend.lower(r.plan(), Dialect.DATABRICKS);
         program.diagnostics().forEach(x -> err.println(x));
-        ProgramRunner runner = new ProgramRunner(new StatementClient(hostUri, auth, warehouse),
-                Duration.ofSeconds(2), Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));
+        ProgramRunner runner = new ProgramRunner(ws.client(), Duration.ofSeconds(2),
+                Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));
         ProgramRunner.Result res = runner.run(program, new ProgramRunner.Listener() {
             @Override
             public void submitted(String sinkId, String statementId) {

@@ -37,6 +37,12 @@ interface Flavor {
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 
+    /** Whether queries on catalog tables can be run. Only the Spark SQL dialects can. */
+    boolean supportsTables();
+
+    /** The statement that inserts the rows of {@code input} into a table. */
+    String tableSinkStatement(Node.TableSink sink, String ctes, String input, List<Field> inSchema);
+
     /**
      * The statement that writes a sink.
      *

@@ -37,14 +37,15 @@ public record Plan(int version, String name, List<Node> nodes, List<Edge> edges)
         return edges.stream().filter(e -> e.from().equals(nodeId)).toList();
     }
 
-    public List<Node.TextSink> sinks() {
-        return nodes.stream().filter(n -> n instanceof Node.TextSink).map(n -> (Node.TextSink) n).toList();
+    public List<Node.Sink> sinks() {
+        return nodes.stream().filter(n -> n instanceof Node.Sink).map(n -> (Node.Sink) n).toList();
     }
 
     /** Input port names a node type requires. */
     public static List<String> inputPorts(Node node) {
         return switch (node) {
             case Node.CsvSource s -> List.of();
+            case Node.TableSource s -> List.of();
             case Node.Join j -> List.of(Edge.LEFT, Edge.RIGHT);
             case Node.Append a -> List.of(Edge.HEAD, Edge.TAIL);
             default -> List.of(Edge.IN);
@@ -54,7 +55,7 @@ public record Plan(int version, String name, List<Node> nodes, List<Edge> edges)
     /** Output port names a node type offers. */
     public static List<String> outputPorts(Node node) {
         return switch (node) {
-            case Node.TextSink s -> List.of();
+            case Node.Sink s -> List.of();
             case Node.Filter f -> List.of(Edge.TRUE, Edge.FALSE);
             case Node.Switch sw -> {
                 List<String> ports = new ArrayList<>();

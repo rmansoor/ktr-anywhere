@@ -11,8 +11,9 @@ final class Steps {
 
     private final Ctx ctx;
 
-    Steps(Vars vars, List<Diagnostic> diags, Map<String, KtrCompiler.StepInfo> steps) {
-        this.ctx = new Ctx(vars, diags, steps);
+    Steps(Vars vars, List<Diagnostic> diags, Map<String, KtrCompiler.StepInfo> steps, CompileOptions options,
+          Map<String, Ctx.Conn> connections) {
+        this.ctx = new Ctx(vars, diags, steps, options, connections);
     }
 
     /** Converts a step, or returns null after reporting why it cannot be converted. */
@@ -27,6 +28,8 @@ final class Steps {
                 case "SortRows" -> RowSteps.sortRows(ctx, s);
                 case "GroupBy" -> AggSteps.groupBy(ctx, s);
                 case "MergeJoin" -> AggSteps.mergeJoin(ctx, s);
+                case "TableInput" -> TableSteps.tableInput(ctx, s);
+                case "TableOutput" -> TableSteps.tableOutput(ctx, s);
                 case "TextFileInput" -> IoSteps.textFileInput(ctx, s);
                 case "Dummy" -> MoreSteps.dummy(ctx, s);
                 case "Constant" -> MoreSteps.constant(ctx, s);
