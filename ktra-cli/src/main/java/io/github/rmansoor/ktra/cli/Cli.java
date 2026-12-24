@@ -6,9 +6,11 @@ import io.github.rmansoor.ktra.compiler.KtrCompiler;
 import io.github.rmansoor.ktra.compiler.SchemaSidecar;
 import io.github.rmansoor.ktra.compiler.TableInputRef;
 import io.github.rmansoor.ktra.databricks.SchemaResolver;
+import io.github.rmansoor.ktra.flink.GatewayClient;
+import io.github.rmansoor.ktra.flink.GatewayRunner;
 import io.github.rmansoor.ktra.databricks.Auth;
 import io.github.rmansoor.ktra.databricks.ProgramRunner;
-import io.github.rmansoor.ktra.databricks.Secret;
+import io.github.rmansoor.ktra.secret.Secret;
 import io.github.rmansoor.ktra.databricks.StatementClient;
 import io.github.rmansoor.ktra.ir.Diagnostic;
 import io.github.rmansoor.ktra.ir.PlanJson;
@@ -36,7 +38,8 @@ public final class Cli {
               check   Compile and print every diagnostic. Exit 1 when the transformation cannot run.
               plan    Print the engine-neutral plan as JSON.
               sql     Print the Spark SQL. Option: --dialect databricks (default) | spark
-              run     Run on a Databricks SQL warehouse (serverless works). Checks the Table Input schemas first.
+              run     Run on a Databricks SQL warehouse (serverless works), or with --target flink on a Flink
+                      cluster. On Databricks it checks the Table Input schemas first.
               schema  Read the columns of every Table Input query from the warehouse and save them next to the
                       file (NAME.ktra.json). Needs the same options as run, and changes nothing else.
 
@@ -48,6 +51,13 @@ public final class Cli {
               --client-id ID       Use OAuth machine-to-machine with this service principal ID.
               --secret-ref REF     Where the OAuth client secret is. Default env:DATABRICKS_CLIENT_SECRET.
               --timeout-minutes N  Cancel a statement that runs longer than N minutes. Default 60.
+              --target flink       Run the Flink SQL on a Flink cluster through its SQL Gateway.
+              --gateway URL        The SQL Gateway URL, for --target flink. Or env FLINK_SQL_GATEWAY.
+              --gateway-token-ref REF
+                                   Bearer token for a gateway behind an authenticating proxy (env:NAME or file:/path).
+              --allow-insecure-http true
+                                   Accept a plain http gateway on another machine. The gateway has no login of its own.
+              --parallelism N      Flink parallelism.default for the run.
               --allow-foreign-connections true
                                    Accept Table Input and Output on a connection that is not a Databricks connection.
             """;
@@ -116,7 +126,8 @@ public final class Cli {
                     return 0;
                 }
                 case "run" -> {
-                    return runOnDatabricks(file, params, r, opts);
+                    return "flink".equalsIgnoreCase(opts.getOrDefault("target", "databricks"))
+                            ? runOnFlink(r, opts) : runOnDatabricks(file, params, r, opts);
                 }
                 default -> {
                     err.println("Unknown command: " + command);
@@ -128,6 +139,42 @@ public final class Cli {
             err.println("Error: " + e.getMessage());
             return 1;
         }
+    }
+
+    private int runOnFlink(CompileResult r, Map<String, String> opts) throws Exception {
+        String url = opts.getOrDefault("gateway", System.getenv("FLINK_SQL_GATEWAY"));
+        if (url == null) {
+            err.println("run --target flink needs --gateway (or FLINK_SQL_GATEWAY)");
+            return 2;
+        }
+        Secret.Ref tokenRef = opts.containsKey("gateway-token-ref")
+                ? new Secret.Ref(opts.get("gateway-token-ref")) : null;
+        GatewayClient client = new GatewayClient(URI.create(url),
+                tokenRef == null ? null : () -> {
+                    try {
+                        return tokenRef.resolve();
+                    } catch (java.io.IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }, "true".equalsIgnoreCase(opts.get("allow-insecure-http")));
+        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.FLINK);
+        program.diagnostics().forEach(x -> err.println(x));
+        Map<String, String> flinkOptions = new java.util.LinkedHashMap<>();
+        if (opts.containsKey("parallelism")) {
+            flinkOptions.put("parallelism.default", opts.get("parallelism"));
+        }
+        GatewayRunner runner = new GatewayRunner(client, flinkOptions, Duration.ofSeconds(1),
+                Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));
+        GatewayRunner.Result res = runner.run(program, new GatewayRunner.Listener() {
+            @Override
+            public void state(String sinkId, GatewayClient.State state) {
+                out.println("[" + sinkId + "] " + state);
+            }
+        });
+        res.sinks().stream().filter(x -> x.state() != GatewayClient.State.FINISHED)
+                .forEach(x -> err.println("[" + x.sinkId() + "] " + x.state()
+                        + (x.error() == null ? "" : ": " + x.error())));
+        return res.succeeded() ? 0 : 1;
     }
 
     /** The workspace and client described by the command line options. */

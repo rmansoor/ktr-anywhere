@@ -1,4 +1,4 @@
-package io.github.rmansoor.ktra.databricks;
+package io.github.rmansoor.ktra.secret;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

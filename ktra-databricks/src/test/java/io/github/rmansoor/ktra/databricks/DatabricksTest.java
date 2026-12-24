@@ -1,5 +1,6 @@
 package io.github.rmansoor.ktra.databricks;
 
+import io.github.rmansoor.ktra.secret.Secret;
 import io.github.rmansoor.ktra.sql.Dialect;
 import io.github.rmansoor.ktra.sql.SqlProgram;
 import org.junit.jupiter.api.Test;

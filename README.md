@@ -18,6 +18,7 @@ Early. What works today, and how it was checked:
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
+| Flink submitter (SQL Gateway REST API) | works | unit tests against a fake gateway, and the orders example on a real local Flink 2.4.0 cluster (jobs `FINISHED` in the cluster, output as expected, a missing file reported with a readable message) |
 | Flink streaming | not started | |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
@@ -44,6 +45,18 @@ export DATABRICKS_TOKEN=<token>            # or use --client-id with DATABRICKS_
 java -jar ktra-cli/target/ktra.jar run examples/orders/orders.ktr \
      -P INPUT_DIR=/Volumes/main/etl/raw -P OUTPUT_DIR=/Volumes/main/etl/out
 ```
+
+Run on a Flink cluster through its SQL Gateway (Flink 2.4 or later, batch mode). The paths in the transformation
+must be visible to the cluster, for example `s3://` or a shared file system:
+
+```
+java -jar ktra-cli/target/ktra.jar run examples/orders/orders.ktr --target flink \
+     --gateway https://flink-gateway.example.com:8083 -P INPUT_DIR=s3://bucket/in -P OUTPUT_DIR=s3://bucket/out
+```
+
+The gateway has no login of its own. A plain `http` gateway is accepted only on this machine, or with
+`--allow-insecure-http true`. If the gateway sits behind a proxy that wants a bearer token, give it with
+`--gateway-token-ref file:/path`.
 
 ## How it works
 
@@ -144,7 +157,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
   correctly either way, so results can differ from a Kettle run that had unsorted input.
 - Output is a directory of part files. On Spark each part has its own header line. Flink's CSV writer cannot write a
   header at all, so a header is left out and `ktra` warns.
-- Flink's CSV writer puts quotes around every value that contains a space or another special character. Kettle quotes
+- Flink's CSV writer puts quotes around every text value that contains a space, a digit, a point or another special
+  character. Kettle quotes
   only when it must. The data is the same CSV, the bytes differ.
 - Text encoding is UTF-8 and line ends are LF.
 - Unique Rows removes all duplicates, not only neighbours, so it warns when its input is not sorted.
@@ -168,7 +182,9 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 | `ktra-ir` | plan model, expression model, schema inference, JSON |
 | `ktra-compiler` | `.ktr` reader and step converters. No Kettle dependency |
 | `ktra-sql` | plan to SQL: Databricks, Spark and Flink dialects |
-| `ktra-databricks` | SQL warehouse client, OAuth, program runner |
+| `ktra-databricks` | SQL warehouse client, OAuth, program runner, schema capture and drift check |
+| `ktra-flink` | Flink SQL Gateway client and program runner |
+| `ktra-secret` | a credential that never prints its value, and references to where one is stored |
 | `ktra-cli` | `ktra` command |
 | `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
 | `ktra-parity-flink` | the same on a local Flink |

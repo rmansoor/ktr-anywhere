@@ -26,6 +26,14 @@
       <artifactId>ktra-databricks</artifactId>
     </dependency>
     <dependency>
+      <groupId>io.github.rmansoor.ktra</groupId>
+      <artifactId>ktra-secret</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.rmansoor.ktra</groupId>
+      <artifactId>ktra-flink</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
     </dependency>

@@ -22,6 +22,10 @@
       <artifactId>ktra-compiler</artifactId>
     </dependency>
     <dependency>
+      <groupId>io.github.rmansoor.ktra</groupId>
+      <artifactId>ktra-secret</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
     </dependency>

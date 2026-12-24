@@ -1,5 +1,6 @@
 package io.github.rmansoor.ktra.databricks;
 
+import io.github.rmansoor.ktra.secret.Secret;
 import io.github.rmansoor.ktra.compiler.SchemaSidecar;
 import io.github.rmansoor.ktra.compiler.TableInputRef;
 import org.junit.jupiter.api.Test;

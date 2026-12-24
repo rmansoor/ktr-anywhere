@@ -20,12 +20,14 @@
   </licenses>
 
   <modules>
+    <module>ktra-secret</module>
     <module>ktra-ir</module>
     <module>ktra-compiler</module>
     <module>ktra-sql</module>
     <module>ktra-parity</module>
     <module>ktra-parity-flink</module>
     <module>ktra-databricks</module>
+    <module>ktra-flink</module>
     <module>ktra-cli</module>
     
     
@@ -54,6 +56,11 @@
       </dependency>
       <dependency>
         <groupId>io.github.rmansoor.ktra</groupId>
+        <artifactId>ktra-secret</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.rmansoor.ktra</groupId>
         <artifactId>ktra-ir</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -70,6 +77,11 @@
       <dependency>
         <groupId>io.github.rmansoor.ktra</groupId>
         <artifactId>ktra-databricks</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.rmansoor.ktra</groupId>
+        <artifactId>ktra-flink</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

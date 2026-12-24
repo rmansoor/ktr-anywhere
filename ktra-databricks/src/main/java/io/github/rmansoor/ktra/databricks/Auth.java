@@ -1,5 +1,6 @@
 package io.github.rmansoor.ktra.databricks;
 
+import io.github.rmansoor.ktra.secret.Secret;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
