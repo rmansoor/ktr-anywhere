@@ -51,7 +51,10 @@ final class ExprSql {
         }
         return switch (l.type()) {
             case STRING -> f.str(l.value());
-            case BOOLEAN -> l.value().equalsIgnoreCase("true") || l.value().equalsIgnoreCase("y") ? "TRUE" : "FALSE";
+            case BOOLEAN -> {
+                String u = l.value().trim().toUpperCase(java.util.Locale.ROOT);
+                yield u.equals("TRUE") || u.equals("Y") || u.equals("YES") || u.equals("1") ? "TRUE" : "FALSE";
+            }
             case INTEGER -> {
                 parseOrFail(() -> Long.parseLong(l.value().trim()), l);
                 yield "CAST(" + f.str(l.value().trim()) + " AS BIGINT)";

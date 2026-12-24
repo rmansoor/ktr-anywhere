@@ -38,6 +38,21 @@ final class IoSteps {
         if (!Xml.isBlank(enc) && !isUtf8(enc)) {
             c.warn(s.name(), "Encoding '" + enc + "' is ignored. The file is read as UTF-8");
         }
+        List<Node.CsvField> fields = parseFields(c, s);
+        if (fields == null) {
+            ok = false;
+        }
+        if (!ok) {
+            return null;
+        }
+        return new Node.CsvSource(s.name(), path, c.text(el, "separator", ","), c.text(el, "enclosure", "\""),
+                Xml.yes(el, "header"), fields);
+    }
+
+    /** The columns of a delimited file, or null after reporting an error. */
+    static List<Node.CsvField> parseFields(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = true;
         List<Node.CsvField> fields = new ArrayList<>();
         for (Element f : Xml.children(Xml.child(el, "fields"), "field")) {
             String name = Xml.text(f, "name", "").trim();
@@ -57,6 +72,10 @@ final class IoSteps {
                 format = "yyyy/MM/dd HH:mm:ss.SSS";
                 c.info(s.name(), "Field '" + name + "': no date format, using the Kettle default " + format);
             }
+            if (!Xml.isBlank(Xml.text(f, "nullif")) || !Xml.isBlank(Xml.text(f, "ifnull"))) {
+                c.error(s.name(), "Field '" + name + "': 'Null if' and 'Default' are not supported");
+                ok = false;
+            }
             fields.add(new Node.CsvField(name, type, type == DataType.DATE ? format : null,
                     trim(Xml.text(f, "trim_type", "none"))));
         }
@@ -64,11 +83,68 @@ final class IoSteps {
             c.error(s.name(), "The field list is empty. Press 'Get fields' in Spoon and save");
             ok = false;
         }
-        if (!ok) {
+        return ok ? fields : null;
+    }
+
+    /** Text File Input, for one delimited file. Fixed width files, file masks and filters are refused. */
+    static Node textFileInput(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        Element file = Xml.child(el, "file");
+        boolean ok = true;
+        String[] refused = {"accept_filenames", "include", "rownum", "rownumByFile", "noempty", "footer",
+                "line_wrapped", "layout_paged"};
+        for (String flag : refused) {
+            if (Xml.yes(el, flag)) {
+                c.error(s.name(), "The option '" + flag + "' is not supported");
+                ok = false;
+            }
+        }
+        if (!Xml.isBlank(Xml.text(el, "escapechar"))) {
+            c.error(s.name(), "An escape character is not supported");
+            ok = false;
+        }
+        if (!Xml.children(Xml.child(el, "filters"), "filter").isEmpty()) {
+            c.error(s.name(), "Filters are not supported");
+            ok = false;
+        }
+        if (Xml.children(el, "file").size() != 1 || file == null) {
+            c.error(s.name(), "Exactly one file entry is supported");
+            return null;
+        }
+        if (!"CSV".equalsIgnoreCase(Xml.text(file, "type", "CSV").trim())) {
+            c.error(s.name(), "Only delimited (CSV) files are supported, not fixed width");
+            ok = false;
+        }
+        if (!Xml.isBlank(Xml.text(file, "filemask")) || !Xml.isBlank(Xml.text(file, "exclude_filemask"))
+                || Xml.yes(file, "include_subfolders")) {
+            c.error(s.name(), "File masks and sub folders are not supported. Give the exact file or folder name");
+            ok = false;
+        }
+        String compression = Xml.text(file, "compression", "None").trim();
+        if (!compression.equalsIgnoreCase("None")) {
+            c.error(s.name(), "Compression '" + compression + "' is not supported");
+            ok = false;
+        }
+        boolean header = Xml.yes(el, "header");
+        if (header && !"1".equals(Xml.text(el, "nr_headerlines", "1").trim())) {
+            c.error(s.name(), "Only one header line is supported");
+            ok = false;
+        }
+        String path = c.text(file, "name");
+        if (Xml.isBlank(path)) {
+            c.error(s.name(), "No file name");
+            ok = false;
+        }
+        String enc = c.text(el, "encoding");
+        if (!Xml.isBlank(enc) && !isUtf8(enc)) {
+            c.warn(s.name(), "Encoding '" + enc + "' is ignored. The file is read as UTF-8");
+        }
+        List<Node.CsvField> fields = parseFields(c, s);
+        if (fields == null || !ok) {
             return null;
         }
         return new Node.CsvSource(s.name(), path, c.text(el, "separator", ","), c.text(el, "enclosure", "\""),
-                Xml.yes(el, "header"), fields);
+                header, fields);
     }
 
     private static boolean isUtf8(String enc) {

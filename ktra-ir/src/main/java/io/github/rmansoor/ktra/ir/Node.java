@@ -20,6 +20,8 @@ import java.util.Objects;
         @JsonSubTypes.Type(Node.Sort.class),
         @JsonSubTypes.Type(Node.GroupBy.class),
         @JsonSubTypes.Type(Node.Join.class),
+        @JsonSubTypes.Type(Node.Rewrite.class),
+        @JsonSubTypes.Type(Node.Append.class),
         @JsonSubTypes.Type(Node.TextSink.class)
 })
 public sealed interface Node {
@@ -127,6 +129,94 @@ public sealed interface Node {
             Objects.requireNonNull(joinType, "joinType");
             leftKeys = List.copyOf(leftKeys);
             rightKeys = List.copyOf(rightKeys);
+        }
+    }
+
+    /** One change to a column. {@code target} null means the column is changed in place and keeps its position. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "op")
+    @JsonSubTypes({
+            @JsonSubTypes.Type(MapValues.class),
+            @JsonSubTypes.Type(FillNull.class),
+            @JsonSubTypes.Type(StringFn.class),
+            @JsonSubTypes.Type(ReplaceText.class)
+    })
+    sealed interface RewriteOp {
+        String field();
+
+        String target();
+    }
+
+    /** One source value and what it becomes. */
+    record ValueMapping(String source, String result) {
+    }
+
+    /**
+     * Kettle Value Mapper. The value is compared as text. An empty source value maps NULL and empty text. A value
+     * with no mapping becomes {@code nonMatchDefault}, or is left alone when that is null. Allowed on text and
+     * integer columns.
+     */
+    @JsonTypeName("mapValues")
+    record MapValues(String field, String target, List<ValueMapping> mappings, String nonMatchDefault)
+            implements RewriteOp {
+        public MapValues {
+            Objects.requireNonNull(field, "field");
+            mappings = List.copyOf(mappings);
+        }
+    }
+
+    /** Kettle If Null, for one field. {@code text} is converted to the type of the column. */
+    @JsonTypeName("fillNull")
+    record FillNull(String field, String text) implements RewriteOp {
+        public FillNull {
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(text, "text");
+        }
+
+        @Override
+        public String target() {
+            return null;
+        }
+    }
+
+    /** Kettle String Operations: trim, then change case. Text columns only. */
+    @JsonTypeName("stringFn")
+    record StringFn(String field, String target, Trim trim, CaseMode caseMode) implements RewriteOp {
+        public StringFn {
+            Objects.requireNonNull(field, "field");
+            trim = trim == null ? Trim.NONE : trim;
+            caseMode = caseMode == null ? CaseMode.NONE : caseMode;
+        }
+    }
+
+    /**
+     * Kettle Replace in String. With {@code regex}, {@code search} is a Java regular expression and
+     * {@code replacement} may use $1. Otherwise {@code search} is plain text. Text columns only.
+     */
+    @JsonTypeName("replaceText")
+    record ReplaceText(String field, String target, String search, String replacement, boolean regex)
+            implements RewriteOp {
+        public ReplaceText {
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(search, "search");
+            Objects.requireNonNull(replacement, "replacement");
+        }
+    }
+
+    enum CaseMode { NONE, LOWER, UPPER }
+
+    @JsonTypeName("rewrite")
+    record Rewrite(String id, List<RewriteOp> ops) implements Node {
+        public Rewrite {
+            Objects.requireNonNull(id, "id");
+            ops = List.copyOf(ops);
+        }
+    }
+
+    /** Rows of the {@code head} input, then rows of the {@code tail} input. Both need the same columns and types. */
+    @JsonTypeName("append")
+    record Append(String id) implements Node {
+        public Append {
+            Objects.requireNonNull(id, "id");
         }
     }
 

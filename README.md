@@ -14,7 +14,7 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 8 step types (table below) | unit tests on two example transformations |
+| `.ktr` to plan compiler | 16 step types (table below) | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
@@ -69,12 +69,20 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Kettle step | Notes |
 |---|---|
 | CSV File Input | text, integer, number, big number, boolean, date columns. Empty cell is NULL, as in Kettle |
+| Text File Input | one delimited file with at most one header line. Not fixed width, file masks, filters, row number or file name fields |
 | Filter Rows | all comparisons with Kettle NULL rules, AND/OR/NOT/XOR, regex, like, contains, starts/ends with, in list, is null; true and false outputs |
 | Select Values | select, rename, remove, "include unspecified fields". Not the metadata tab |
 | Calculator | add, subtract, multiply, divide, constant, copy, abs, year, month, day of month, day of year, add days |
 | Sort Rows | ascending and descending, case sensitive or not. Not "unique rows" |
 | Group By | sum, average, min, max, count (values), count (rows), count distinct |
 | Merge Join | inner, left, right, full outer |
+| Value Mapper | in place or into a new field, empty-value mapping and default, on text and integer fields |
+| If Null | "Fields" mode, for text, integer, number, big number and boolean fields |
+| String Operations | trim and lower or upper case. Not padding, init cap, XML, digits or special characters |
+| Replace in String | plain text or regular expression, case sensitive, in place or into a new field |
+| Add Constants | text, integer, number, big number, boolean |
+| Append Streams | the head rows, then the tail rows. Both inputs need the same fields |
+| Dummy | passes rows on |
 | Text File Output | written as a directory of part files, not one file |
 
 Everything else is reported as unsupported by `ktra check`.
@@ -101,13 +109,17 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Flink's CSV writer puts quotes around every value that contains a space or another special character. Kettle quotes
   only when it must. The data is the same CSV, the bytes differ.
 - Text encoding is UTF-8 and line ends are LF.
+- A new field whose name already exists is an error. Kettle renames the new field to `name_1`, so the engine asks for a
+  new name instead of guessing.
+- An empty string is NULL after Value Mapper, String Operations and Replace in String, as in Kettle. Trim removes spaces
+  only, not tabs.
 - Number formats and locale-specific decimal symbols are not supported. A decimal symbol other than `.` is an error.
 
 ## Roadmap
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
 2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
-3. More steps: Text File Input, Table Input and Output, Value Mapper, String Operations, Append Streams.
+3. More steps: Table Input and Output (as queries on catalog tables), Unique Rows, Concat Fields, Number Ranges, Add Sequence, Row Generator, Switch/Case.
 4. Delta table input and output.
 
 ## Layout

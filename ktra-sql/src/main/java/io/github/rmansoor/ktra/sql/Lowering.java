@@ -103,6 +103,15 @@ final class Lowering {
             case Node.Join j -> {
                 return List.of(new Cte(name, join(j)));
             }
+            case Node.Rewrite r -> {
+                return List.of(new Cte(name, "SELECT " + RewriteSql.selectList(r, inSchema(n, Edge.IN), flavor)
+                        + " FROM " + in(n, Edge.IN)));
+            }
+            case Node.Append a -> {
+                String cols = cols(schemas.get(n.id()));
+                return List.of(new Cte(name, "SELECT " + cols + " FROM " + in(n, Edge.HEAD) + " UNION ALL SELECT "
+                        + cols + " FROM " + in(n, Edge.TAIL)));
+            }
             case Node.TextSink t -> {
                 return List.of();
             }
@@ -229,6 +238,18 @@ final class Lowering {
                         break;
                     }
                     out.add(new Node.SortKey(target, k.ascending(), k.caseSensitive()));
+                }
+                return out;
+            }
+            case Node.Rewrite r -> {
+                Set<String> changed = r.ops().stream().filter(o -> o.target() == null || o.target().isEmpty())
+                        .map(Node.RewriteOp::field).collect(Collectors.toSet());
+                List<Node.SortKey> out = new ArrayList<>();
+                for (Node.SortKey k : upstream(n)) {
+                    if (changed.contains(k.field())) {
+                        break;
+                    }
+                    out.add(k);
                 }
                 return out;
             }

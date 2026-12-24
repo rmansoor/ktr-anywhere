@@ -201,6 +201,19 @@ public final class KtrCompiler {
                                 + "' feeds. Set both input steps in the join"));
                         continue;
                     }
+                } else if (to instanceof Node.Append) {
+                    StepInfo appendInfo = steps.get(h.to());
+                    String head = Xml.text(appendInfo.el(), "head_name", "").trim();
+                    String tail = Xml.text(appendInfo.el(), "tail_name", "").trim();
+                    if (h.from().equals(head) && !h.from().equals(tail)) {
+                        toPort = Edge.HEAD;
+                    } else if (h.from().equals(tail) && !h.from().equals(head)) {
+                        toPort = Edge.TAIL;
+                    } else {
+                        diags.add(Diagnostic.error(h.to(), "Cannot tell which input the hop from '" + h.from()
+                                + "' is. Set both the head and the tail step"));
+                        continue;
+                    }
                 } else if (fanIn.getOrDefault(h.to(), 0) > 1) {
                     diags.add(Diagnostic.error(h.to(), "The step has several incoming hops. Merging rows from "
                             + "several steps is not supported yet"));

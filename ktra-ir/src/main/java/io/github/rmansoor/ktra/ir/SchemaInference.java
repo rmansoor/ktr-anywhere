@@ -51,7 +51,10 @@ public final class SchemaInference {
                 List<Field> cur = new ArrayList<>(input(plan, node, Edge.IN, done));
                 for (Node.Calc calc : c.calcs()) {
                     typeOf(calc.expr(), cur, node.id());
-                    cur.removeIf(f -> f.name().equals(calc.field()));
+                    if (cur.stream().anyMatch(f -> f.name().equals(calc.field()))) {
+                        throw new PlanException(node.id() + ": the field '" + calc.field() + "' already exists. "
+                                + "Kettle would rename the result to '" + calc.field() + "_1'. Use a new name");
+                    }
                     cur.add(new Field(calc.field(), calc.type()));
                 }
                 List<String> drop = c.calcs().stream().filter(Node.Calc::remove).map(Node.Calc::field).toList();
@@ -94,6 +97,18 @@ public final class SchemaInference {
                 requireDistinct(node.id(), res);
                 return res;
             }
+            case Node.Rewrite r -> {
+                return rewriteOutput(r, input(plan, node, Edge.IN, done));
+            }
+            case Node.Append a -> {
+                List<Field> head = input(plan, node, Edge.HEAD, done);
+                List<Field> tail = input(plan, node, Edge.TAIL, done);
+                if (!head.equals(tail)) {
+                    throw new PlanException(node.id() + ": both inputs must have the same fields in the same "
+                            + "order and with the same types. Head: " + head + ", tail: " + tail);
+                }
+                return head;
+            }
             case Node.TextSink t -> {
                 List<Field> in = input(plan, node, Edge.IN, done);
                 for (String name : t.fields()) {
@@ -134,6 +149,39 @@ public final class SchemaInference {
             res.removeIf(f -> f.name().equals(name));
         }
         requireDistinct(s.id(), res);
+        return res;
+    }
+
+    private static List<Field> rewriteOutput(Node.Rewrite r, List<Field> in) {
+        List<Field> res = new ArrayList<>(in);
+        Set<String> used = new HashSet<>();
+        List<Field> appended = new ArrayList<>();
+        for (Node.RewriteOp op : r.ops()) {
+            Field f = find(in, op.field(), r.id());
+            if (!used.add(op.field())) {
+                throw new PlanException(r.id() + ": field '" + op.field() + "' is used by two operations");
+            }
+            List<DataType> allowed = switch (op) {
+                case Node.MapValues m -> List.of(DataType.STRING, DataType.INTEGER);
+                case Node.FillNull n -> List.of(DataType.STRING, DataType.INTEGER, DataType.NUMBER,
+                        DataType.BIGNUMBER, DataType.BOOLEAN);
+                case Node.StringFn s -> List.of(DataType.STRING);
+                case Node.ReplaceText t -> List.of(DataType.STRING);
+            };
+            if (!allowed.contains(f.type())) {
+                throw new PlanException(r.id() + ": field '" + f.name() + "' is " + f.type()
+                        + ", this operation works on " + allowed);
+            }
+            if (op.target() != null && !op.target().isEmpty()) {
+                if (in.stream().anyMatch(x -> x.name().equals(op.target()))
+                        || appended.stream().anyMatch(x -> x.name().equals(op.target()))) {
+                    throw new PlanException(r.id() + ": the field '" + op.target() + "' already exists. Kettle "
+                            + "would rename the result to '" + op.target() + "_1'. Use a new name");
+                }
+                appended.add(new Field(op.target(), DataType.STRING));
+            }
+        }
+        res.addAll(appended);
         return res;
     }
 

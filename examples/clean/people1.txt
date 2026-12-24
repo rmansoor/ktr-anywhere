@@ -1,0 +1,4 @@
+id;name;country;status;note
+1;  alice ;US;A;first-note
+2;Bob;DE;I;
+3;carol;FR;X;x-y-z

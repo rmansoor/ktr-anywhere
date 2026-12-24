@@ -103,4 +103,12 @@ class ExamplesParityTest {
         assertEquals(exp.stream().skip(1).sorted().toList(),
                 actualBody("join", "customers_with_regions").stream().sorted().toList());
     }
+
+    @Test
+    void cleanedPeopleMatch() throws IOException {
+        run("clean", "clean.ktr");
+        List<String> exp = expected("clean", "clean_people.csv");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                actualBody("clean", "clean_people").stream().sorted().toList());
+    }
 }

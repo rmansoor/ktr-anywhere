@@ -150,4 +150,57 @@ class KtrCompilerTest {
     void inListSplitsOnUnescapedSemicolons() {
         assertEquals(List.of("a", "b;c", "d"), ConditionParser.splitList("a;b\\;c;d"));
     }
+
+    @Test
+    void cleanExampleCompilesWithAllTheNewSteps() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("clean/clean.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Plan plan = r.plan();
+        assertEquals(11, plan.nodes().size());
+        assertTrue(plan.edges().contains(new Edge("People 1", Edge.OUT, "Append", Edge.HEAD)));
+        assertTrue(plan.edges().contains(new Edge("People 2", Edge.OUT, "Append", Edge.TAIL)));
+        assertEquals(List.of("id", "name", "country", "status", "note", "country_name", "source", "version"),
+                SchemaInference.infer(plan).get("Out").stream().map(Field::name).toList());
+        Node.Rewrite status = (Node.Rewrite) plan.node("Status");
+        Node.MapValues m = (Node.MapValues) status.ops().get(0);
+        assertNull(m.target());
+        assertNull(m.nonMatchDefault());
+    }
+
+    private static List<Diagnostic> errorsOf(String step, String type, String body) {
+        String xml = "<transformation><order><hop><from>A</from><to>S</to><enabled>Y</enabled></hop>"
+                + "<hop><from>S</from><to>O</to><enabled>Y</enabled></hop></order>"
+                + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                + "<step><name>S</name><type>" + type + "</type>" + body + "</step>"
+                + "<step><name>O</name><type>TextFileOutput</type><file><name>/o</name></file></step>"
+                + "</transformation>";
+        return compileXml(xml).diagnostics().stream()
+                .filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
+    }
+
+    @Test
+    void unsupportedOptionsOfTheNewStepsAreRefused() {
+        assertTrue(errorsOf("S", "ReplaceString", "<fields><field><in_stream_name>k</in_stream_name>"
+                + "<replace_string>a</replace_string><replace_by_string>b</replace_by_string>"
+                + "<case_sensitive>N</case_sensitive></field></fields>").toString().contains("case-insensitive"));
+        assertTrue(errorsOf("S", "ReplaceString", "<fields><field><in_stream_name>k</in_stream_name>"
+                + "<replace_string>a</replace_string><replace_by_string>$1</replace_by_string>"
+                + "<case_sensitive>Y</case_sensitive></field></fields>").toString().contains("special"));
+        assertTrue(errorsOf("S", "StringOperations", "<fields><field><in_stream_name>k</in_stream_name>"
+                + "<init_cap>yes</init_cap></field></fields>").toString().contains("init_cap"));
+        assertTrue(errorsOf("S", "IfNull", "<selectFields>N</selectFields>").toString().contains("Fields"));
+        assertTrue(errorsOf("S", "TextFileInput", "<file><name>/a.txt</name><type>Fixed</type></file>"
+                + "<fields><field><name>a</name><type>String</type></field></fields>")
+                .toString().contains("fixed width"));
+    }
+
+    @Test
+    void anAppendWithoutNamedInputsIsRefused() {
+        String xml = "<transformation><order><hop><from>A</from><to>P</to><enabled>Y</enabled></hop></order>"
+                + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                + "<step><name>P</name><type>Append</type></step></transformation>";
+        assertTrue(compileXml(xml).diagnostics().stream().anyMatch(d -> d.message().contains("which input")));
+    }
 }

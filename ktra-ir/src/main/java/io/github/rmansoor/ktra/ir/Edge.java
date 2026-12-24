@@ -10,6 +10,8 @@ public record Edge(String from, String fromPort, String to, String toPort) {
     public static final String FALSE = "false";
     public static final String LEFT = "left";
     public static final String RIGHT = "right";
+    public static final String HEAD = "head";
+    public static final String TAIL = "tail";
 
     public Edge {
         Objects.requireNonNull(from, "from");

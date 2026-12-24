@@ -46,6 +46,7 @@ public record Plan(int version, String name, List<Node> nodes, List<Edge> edges)
         return switch (node) {
             case Node.CsvSource s -> List.of();
             case Node.Join j -> List.of(Edge.LEFT, Edge.RIGHT);
+            case Node.Append a -> List.of(Edge.HEAD, Edge.TAIL);
             default -> List.of(Edge.IN);
         };
     }

@@ -27,6 +27,14 @@ final class Steps {
                 case "SortRows" -> RowSteps.sortRows(ctx, s);
                 case "GroupBy" -> AggSteps.groupBy(ctx, s);
                 case "MergeJoin" -> AggSteps.mergeJoin(ctx, s);
+                case "TextFileInput" -> IoSteps.textFileInput(ctx, s);
+                case "Dummy" -> MoreSteps.dummy(ctx, s);
+                case "Constant" -> MoreSteps.constant(ctx, s);
+                case "IfNull" -> MoreSteps.ifNull(ctx, s);
+                case "ValueMapper" -> MoreSteps.valueMapper(ctx, s);
+                case "StringOperations" -> MoreSteps.stringOperations(ctx, s);
+                case "ReplaceString" -> MoreSteps.replaceString(ctx, s);
+                case "Append" -> MoreSteps.append(ctx, s);
                 default -> {
                     ctx.error(s.name(), "Step type '" + s.type() + "' is not supported yet");
                     yield null;

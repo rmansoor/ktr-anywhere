@@ -133,4 +133,10 @@ class FlinkExamplesParityTest {
         assertEquals(sortedRows(expectedBody("join", "customers_with_regions")),
                 sortedRows(actual("join", "customers_with_regions")));
     }
+
+    @Test
+    void cleanedPeopleMatch() throws IOException {
+        run("clean", "clean.ktr");
+        assertEquals(sortedRows(expectedBody("clean", "clean_people")), sortedRows(actual("clean", "clean_people")));
+    }
 }
