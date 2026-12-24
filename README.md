@@ -16,7 +16,7 @@ Early. What works today, and how it was checked:
 |---|---|---|
 | `.ktr` to plan compiler | 8 step types (table below) | unit tests on two example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
-| Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | written | unit tests against a local fake workspace. **Not yet run against a real workspace** |
+| Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
 | Flink streaming | not started | |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
@@ -105,11 +105,10 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Roadmap
 
-1. Run against a real Databricks serverless warehouse and record the result.
-2. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
-3. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
-4. More steps: Text File Input, Table Input and Output, Value Mapper, String Operations, Append Streams.
-5. Delta table input and output.
+1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
+2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
+3. More steps: Text File Input, Table Input and Output, Value Mapper, String Operations, Append Streams.
+4. Delta table input and output.
 
 ## Layout
 
