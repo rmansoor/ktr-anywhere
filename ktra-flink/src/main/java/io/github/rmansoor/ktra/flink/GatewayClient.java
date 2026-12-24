@@ -11,6 +11,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -79,6 +81,26 @@ public final class GatewayClient {
         String s = JSON.readTree(send("GET", "/v3/sessions/" + id(session) + "/operations/" + id(operation)
                 + "/status", null)).path("status").asText();
         return State.valueOf(s);
+    }
+
+    /** The id of the Flink job that an INSERT started, or null. */
+    public String jobId(String session, String operation) throws IOException {
+        String id = JSON.readTree(send("GET", "/v3/sessions/" + id(session) + "/operations/" + id(operation)
+                + "/result/0", null)).path("jobID").asText("");
+        return id.isEmpty() ? null : id;
+    }
+
+    /** The rows of a finished statement such as SHOW JOBS, as text. First chunk only. */
+    public List<List<String>> rows(String session, String operation) throws IOException {
+        JsonNode data = JSON.readTree(send("GET", "/v3/sessions/" + id(session) + "/operations/" + id(operation)
+                + "/result/0", null)).path("results").path("data");
+        List<List<String>> out = new ArrayList<>();
+        for (JsonNode row : data) {
+            List<String> cells = new ArrayList<>();
+            row.path("fields").forEach(f -> cells.add(f.isNull() ? null : f.asText()));
+            out.add(cells);
+        }
+        return out;
     }
 
     /** A short description of why an operation failed. */

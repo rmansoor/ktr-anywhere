@@ -119,4 +119,35 @@ class GatewayTest {
                     () -> runner(gw, Duration.ofSeconds(1)).run(spark, new GatewayRunner.Listener() { }));
         }
     }
+
+    @Test
+    void aStreamingRunDoesNotWaitAndReportsTheJobIds() throws Exception {
+        try (FakeGateway gw = new FakeGateway()) {
+            GatewayRunner streaming = new GatewayRunner(new GatewayClient(gw.uri(), null, false), Map.of(),
+                    Duration.ofMillis(5), Duration.ofSeconds(10), "30 s");
+            GatewayRunner.Result r = streaming.run(program(), new GatewayRunner.Listener() { });
+            assertTrue(r.succeeded());
+            assertEquals(List.of("0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"),
+                    r.sinks().stream().map(GatewayRunner.SinkResult::jobId).toList());
+            String open = gw.calls.get(0).body();
+            assertTrue(open.contains("\"execution.runtime-mode\":\"streaming\""), open);
+            assertTrue(open.contains("\"execution.checkpointing.interval\":\"30 s\""), open);
+            assertFalse(open.contains("dml-sync"), "a streaming job must not be waited for: " + open);
+        }
+    }
+
+    @Test
+    void jobsAreListedAndStoppedWithAValidatedId() throws Exception {
+        try (FakeGateway gw = new FakeGateway()) {
+            gw.resultRows = List.of(List.of("0123456789abcdef0123456789abcdef", "insert-into_x", "RUNNING", "t0"));
+            JobControl control = new JobControl(new GatewayClient(gw.uri(), null, false));
+            assertEquals(List.of(List.of("0123456789abcdef0123456789abcdef", "insert-into_x", "RUNNING", "t0")),
+                    control.jobs());
+            assertTrue(gw.calls.stream().anyMatch(c -> c.body().contains("SHOW JOBS")));
+            control.stop("0123456789abcdef0123456789abcdef", true);
+            assertTrue(gw.calls.stream().anyMatch(c -> c.body().contains(
+                    "STOP JOB '0123456789abcdef0123456789abcdef' WITH SAVEPOINT")));
+            assertThrows(IllegalArgumentException.class, () -> control.stop("1'; DROP TABLE x --", false));
+        }
+    }
 }

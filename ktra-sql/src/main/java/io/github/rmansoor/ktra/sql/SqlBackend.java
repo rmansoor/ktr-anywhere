@@ -30,10 +30,27 @@ public final class SqlBackend {
     }
 
     public static SqlProgram lower(Plan plan, Dialect dialect) {
+        return lower(plan, dialect, LowerOptions.batch());
+    }
+
+    public static SqlProgram lower(Plan plan, Dialect dialect, LowerOptions options) {
         Map<String, List<Field>> schemas = SchemaInference.infer(plan);
         List<String> setup = new ArrayList<>();
         List<Diagnostic> diags = new ArrayList<>();
-        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor() : new SparkFlavor(dialect);
+        if (options.mode() == Mode.STREAMING) {
+            if (dialect != Dialect.FLINK) {
+                throw new io.github.rmansoor.ktra.ir.PlanException("Streaming runs on Flink only");
+            }
+            List<Diagnostic> rules = StreamingRules.check(plan);
+            List<String> errors = rules.stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR)
+                    .map(Diagnostic::toString).toList();
+            if (!errors.isEmpty()) {
+                throw new io.github.rmansoor.ktra.ir.PlanException("The transformation cannot run in streaming mode:\n  "
+                        + String.join("\n  ", errors));
+            }
+            diags.addAll(rules);
+        }
+        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options) : new SparkFlavor(dialect);
         Lowering lowering = new Lowering(plan, flavor, schemas, setup);
 
         List<SqlProgram.SinkStatement> statements = new ArrayList<>();

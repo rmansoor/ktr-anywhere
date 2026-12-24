@@ -83,4 +83,19 @@ class CliTest {
         assertEquals(2, r.code());
         assertTrue(r.err().contains("--host"), r.err());
     }
+
+    @Test
+    void streamingCheckExplainsWhatCannotStream() {
+        Result bad = run("check", ORDERS, "--mode", "streaming");
+        assertEquals(1, bad.code());
+        assertTrue(bad.err().contains("[Sort]") && bad.err().contains("[Totals]"), bad.err());
+        Result ok = run("check", "../examples/stream/stream.ktr", "--mode", "streaming");
+        assertEquals(0, ok.code(), ok.err());
+    }
+
+    @Test
+    void stopNeedsAGatewayAndAValidJobId() {
+        assertEquals(2, run("stop", "abc").code());
+        assertEquals(2, run("jobs").code());
+    }
 }

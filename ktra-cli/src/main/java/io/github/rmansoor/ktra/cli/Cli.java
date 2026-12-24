@@ -15,6 +15,7 @@ import io.github.rmansoor.ktra.databricks.StatementClient;
 import io.github.rmansoor.ktra.ir.Diagnostic;
 import io.github.rmansoor.ktra.ir.PlanJson;
 import io.github.rmansoor.ktra.sql.Dialect;
+import io.github.rmansoor.ktra.sql.LowerOptions;
 import io.github.rmansoor.ktra.sql.SqlBackend;
 import io.github.rmansoor.ktra.sql.SqlProgram;
 
@@ -40,6 +41,8 @@ public final class Cli {
               sql     Print the Spark SQL. Option: --dialect databricks (default) | spark
               run     Run on a Databricks SQL warehouse (serverless works), or with --target flink on a Flink
                       cluster. On Databricks it checks the Table Input schemas first.
+              jobs    List the jobs on a Flink cluster (--gateway).
+              stop    Stop a Flink job: ktra stop JOBID --gateway URL [--savepoint true].
               schema  Read the columns of every Table Input query from the warehouse and save them next to the
                       file (NAME.ktra.json). Needs the same options as run, and changes nothing else.
 
@@ -58,6 +61,13 @@ public final class Cli {
               --allow-insecure-http true
                                    Accept a plain http gateway on another machine. The gateway has no login of its own.
               --parallelism N      Flink parallelism.default for the run.
+              --mode streaming     With --target flink: keep running and read new files as they appear. The input
+                                   file name is then the directory to watch. Default is batch.
+              --monitor-interval D How often the directory is scanned, such as "10 s". Streaming only.
+              --rollover-interval D
+                                   How long an output part file stays open at most, such as "1 min".
+              --checkpoint-interval D
+                                   How often Flink checkpoints, such as "30 s". Output files appear after one.
               --allow-foreign-connections true
                                    Accept Table Input and Output on a connection that is not a Databricks connection.
             """;
@@ -71,6 +81,9 @@ public final class Cli {
     }
 
     public int run(String[] args) {
+        if (args.length >= 1 && (args[0].equals("jobs") || args[0].equals("stop"))) {
+            return jobCommand(args);
+        }
         if (args.length < 2) {
             err.print(USAGE);
             return 2;
@@ -111,6 +124,14 @@ public final class Cli {
             }
             switch (command) {
                 case "check" -> {
+                    if ("streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"))) {
+                        List<Diagnostic> rules = io.github.rmansoor.ktra.sql.StreamingRules.check(r.plan());
+                        rules.forEach(d -> err.println(d));
+                        if (rules.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) {
+                            err.println("The transformation cannot run in streaming mode.");
+                            return 1;
+                        }
+                    }
                     out.println("OK: " + r.plan().nodes().size() + " steps, " + r.plan().sinks().size() + " output(s)");
                     return 0;
                 }
@@ -141,15 +162,14 @@ public final class Cli {
         }
     }
 
-    private int runOnFlink(CompileResult r, Map<String, String> opts) throws Exception {
+    private static GatewayClient gatewayClient(Map<String, String> opts) {
         String url = opts.getOrDefault("gateway", System.getenv("FLINK_SQL_GATEWAY"));
         if (url == null) {
-            err.println("run --target flink needs --gateway (or FLINK_SQL_GATEWAY)");
-            return 2;
+            return null;
         }
         Secret.Ref tokenRef = opts.containsKey("gateway-token-ref")
                 ? new Secret.Ref(opts.get("gateway-token-ref")) : null;
-        GatewayClient client = new GatewayClient(URI.create(url),
+        return new GatewayClient(URI.create(url),
                 tokenRef == null ? null : () -> {
                     try {
                         return tokenRef.resolve();
@@ -157,20 +177,74 @@ public final class Cli {
                         throw new java.io.UncheckedIOException(e);
                     }
                 }, "true".equalsIgnoreCase(opts.get("allow-insecure-http")));
-        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.FLINK);
+    }
+
+    /** {@code jobs} and {@code stop JOBID}: they take no transformation file. */
+    private int jobCommand(String[] args) {
+        try {
+            boolean stop = args[0].equals("stop");
+            int first = stop ? 2 : 1;
+            if (stop && args.length < 2) {
+                err.print(USAGE);
+                return 2;
+            }
+            Map<String, String> opts = new LinkedHashMap<>();
+            for (int i = first; i < args.length; i++) {
+                if (args[i].startsWith("--") && i + 1 < args.length) {
+                    opts.put(args[i].substring(2), args[++i]);
+                } else {
+                    err.println("Unexpected argument: " + args[i]);
+                    return 2;
+                }
+            }
+            GatewayClient client = gatewayClient(opts);
+            if (client == null) {
+                err.println(args[0] + " needs --gateway (or FLINK_SQL_GATEWAY)");
+                return 2;
+            }
+            io.github.rmansoor.ktra.flink.JobControl control = new io.github.rmansoor.ktra.flink.JobControl(client);
+            List<List<String>> rows = stop
+                    ? control.stop(args[1], "true".equalsIgnoreCase(opts.get("savepoint"))) : control.jobs();
+            rows.forEach(row -> out.println(String.join("  ", row.stream().map(String::valueOf).toList())));
+            if (stop) {
+                out.println("Stop requested for " + args[1]);
+            }
+            return 0;
+        } catch (Exception e) {
+            err.println("Error: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private int runOnFlink(CompileResult r, Map<String, String> opts) throws Exception {
+        GatewayClient client = gatewayClient(opts);
+        if (client == null) {
+            err.println("run --target flink needs --gateway (or FLINK_SQL_GATEWAY)");
+            return 2;
+        }
+        boolean streaming = "streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"));
+        LowerOptions lowerOptions = streaming
+                ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
+                : LowerOptions.batch();
+        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.FLINK, lowerOptions);
         program.diagnostics().forEach(x -> err.println(x));
         Map<String, String> flinkOptions = new java.util.LinkedHashMap<>();
         if (opts.containsKey("parallelism")) {
             flinkOptions.put("parallelism.default", opts.get("parallelism"));
         }
         GatewayRunner runner = new GatewayRunner(client, flinkOptions, Duration.ofSeconds(1),
-                Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));
+                Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))),
+                streaming ? opts.getOrDefault("checkpoint-interval", "30 s") : null);
         GatewayRunner.Result res = runner.run(program, new GatewayRunner.Listener() {
             @Override
             public void state(String sinkId, GatewayClient.State state) {
                 out.println("[" + sinkId + "] " + state);
             }
         });
+        if (streaming && res.succeeded()) {
+            res.sinks().forEach(x -> out.println("[" + x.sinkId() + "] job " + x.jobId()
+                    + " is running. Stop it with: ktra stop " + x.jobId() + " --gateway ..."));
+        }
         res.sinks().stream().filter(x -> x.state() != GatewayClient.State.FINISHED)
                 .forEach(x -> err.println("[" + x.sinkId() + "] " + x.state()
                         + (x.error() == null ? "" : ": " + x.error())));

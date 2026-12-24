@@ -100,4 +100,71 @@ class SqlBackendTest {
         assertTrue(sql.startsWith("INSERT OVERWRITE `main`.`s`.`out` (`a`)"), sql);
         assertTrue(sql.contains("SELECT CAST(`a` AS BIGINT) AS `a` FROM (SELECT a FROM x) AS q"), sql);
     }
+
+    private static Plan streamablePlan(String src) {
+        Node in = new Node.CsvSource("in", src, ",", "\"", true, List.of(
+                new Node.CsvField("a", DataType.INTEGER, null, Node.Trim.NONE)));
+        Node sink = new Node.TextSink("out", "/data/out", ",", "\"", false, List.of());
+        return new Plan(Plan.CURRENT_VERSION, "t", List.of(in, sink), List.of(Edge.of("in", "out")));
+    }
+
+    @Test
+    void streamingFlinkWatchesTheDirectoryAndAppendsToTheSink() {
+        SqlProgram p = SqlBackend.lower(streamablePlan("/data/in"), Dialect.FLINK,
+                LowerOptions.streaming("2 s", "5 s"));
+        String all = p.setup().toString() + p.statements();
+        assertTrue(all.contains("'source.monitor-interval' = '2 s'"), all);
+        assertTrue(all.contains("'sink.rolling-policy.rollover-interval' = '5 s'"), all);
+        assertTrue(p.statements().get(0).sql().startsWith("INSERT INTO "), p.statements().get(0).sql());
+        // Batch keeps overwriting and has no watching.
+        SqlProgram batch = SqlBackend.lower(streamablePlan("/data/in"), Dialect.FLINK);
+        assertTrue(batch.statements().get(0).sql().startsWith("INSERT OVERWRITE "));
+        assertFalse((batch.setup().toString()).contains("monitor-interval"));
+    }
+
+    @Test
+    void streamingRefusesStepsThatNeedAllRowsAndNamesTheReason() {
+        Node in = new Node.CsvSource("in", "/d", ",", "\"", true, List.of(
+                new Node.CsvField("a", DataType.INTEGER, null, Node.Trim.NONE)));
+        Node sort = new Node.Sort("Sort", List.of(new Node.SortKey("a", true, true)));
+        Node group = new Node.GroupBy("Group", List.of("a"), List.of());
+        Node sink = new Node.TextSink("out", "/o", ",", "\"", false, List.of());
+        Plan plan = new Plan(Plan.CURRENT_VERSION, "t", List.of(in, sort, group, sink),
+                List.of(Edge.of("in", "Sort"), Edge.of("Sort", "Group"), Edge.of("Group", "out")));
+        io.github.rmansoor.ktra.ir.PlanException e = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class,
+                () -> SqlBackend.lower(plan, Dialect.FLINK, LowerOptions.streaming(null, null)));
+        assertTrue(e.getMessage().contains("[Sort]") && e.getMessage().contains("[Group]"), e.getMessage());
+        // The same plan is fine in batch mode.
+        SqlBackend.lower(plan, Dialect.FLINK);
+    }
+
+    @Test
+    void streamingOnSparkAndBadDurationsAreRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.rmansoor.ktra.ir.PlanException.class,
+                () -> SqlBackend.lower(streamablePlan("/d"), Dialect.DATABRICKS, LowerOptions.streaming(null, null)));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> LowerOptions.streaming("soon", null));
+    }
+
+    @Test
+    void joinsInStreamingAreAllowedOnlyWhenInner() {
+        Node a = new Node.CsvSource("a", "/a", ",", "\"", true, List.of(
+                new Node.CsvField("k", DataType.INTEGER, null, Node.Trim.NONE)));
+        Node b = new Node.CsvSource("b", "/b", ",", "\"", true, List.of(
+                new Node.CsvField("k2", DataType.INTEGER, null, Node.Trim.NONE)));
+        for (Node.JoinType type : Node.JoinType.values()) {
+            Node join = new Node.Join("j", type, List.of("k"), List.of("k2"));
+            Node sink = new Node.TextSink("out", "/o", ",", "\"", false, List.of());
+            Plan plan = new Plan(Plan.CURRENT_VERSION, "t", List.of(a, b, join, sink),
+                    List.of(new Edge("a", Edge.OUT, "j", Edge.LEFT), new Edge("b", Edge.OUT, "j", Edge.RIGHT),
+                            Edge.of("j", "out")));
+            if (type == Node.JoinType.INNER) {
+                SqlBackend.lower(plan, Dialect.FLINK, LowerOptions.streaming(null, null));
+            } else {
+                org.junit.jupiter.api.Assertions.assertThrows(io.github.rmansoor.ktra.ir.PlanException.class,
+                        () -> SqlBackend.lower(plan, Dialect.FLINK, LowerOptions.streaming(null, null)));
+            }
+        }
+    }
 }

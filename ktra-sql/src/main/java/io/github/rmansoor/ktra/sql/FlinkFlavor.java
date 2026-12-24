@@ -15,6 +15,16 @@ import java.util.stream.Collectors;
  */
 final class FlinkFlavor implements Flavor {
 
+    private final LowerOptions options;
+
+    FlinkFlavor(LowerOptions options) {
+        this.options = options;
+    }
+
+    private boolean streaming() {
+        return options.mode() == Mode.STREAMING;
+    }
+
     /** Standard SQL: only the quote is special. */
     @Override
     public String str(String s) {
@@ -99,7 +109,8 @@ final class FlinkFlavor implements Flavor {
         String cols = s.fields().stream().map(f -> Sql.q(f.name()) + " STRING").collect(Collectors.joining(", "));
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
                 + str(s.path()) + ", " + csvOptions(s.delimiter(), s.enclosure())
-                + (s.header() ? ", 'csv.ignore-first-line' = 'true'" : "") + ")");
+                + (s.header() ? ", 'csv.ignore-first-line' = 'true'" : "")
+                + (streaming() ? ", 'source.monitor-interval' = " + str(options.monitorInterval()) : "") + ")");
         return table;
     }
 
@@ -127,8 +138,10 @@ final class FlinkFlavor implements Flavor {
                 .collect(Collectors.joining(", "));
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
                 + str(sink.path()) + ", " + csvOptions(sink.delimiter(), sink.enclosure())
-                + (order.isEmpty() ? "" : ", 'sink.parallelism' = '1'") + ")");
-        return "INSERT OVERWRITE " + table + "\n"
+                + (order.isEmpty() ? "" : ", 'sink.parallelism' = '1'")
+                + (streaming() ? ", 'sink.rolling-policy.rollover-interval' = " + str(options.rolloverInterval())
+                + ", 'sink.rolling-policy.check-interval' = '5 s'" : "") + ")");
+        return "INSERT " + (streaming() ? "INTO " : "OVERWRITE ") + table + "\n"
                 + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
                 + "SELECT " + String.join(", ", SinkSql.selectList(sink, inSchema, this))
                 + " FROM " + Sql.q(input) + " s" + SinkSql.orderBy(order, inSchema);

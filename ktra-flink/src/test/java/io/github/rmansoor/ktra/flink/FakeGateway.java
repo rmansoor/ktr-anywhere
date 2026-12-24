@@ -22,7 +22,10 @@ final class FakeGateway implements AutoCloseable {
     final List<Call> calls = new CopyOnWriteArrayList<>();
     /** The state of the n-th poll (0 first) for the statement with the given text. */
     Function<String, Function<Integer, String>> script = sql -> n -> n == 0 ? "RUNNING" : "FINISHED";
+    /** Rows returned as the result of a finished statement, such as SHOW JOBS. */
+    volatile List<List<String>> resultRows = List.of();
     private final List<String> statements = new ArrayList<>();
+    private final List<String> lastState = new ArrayList<>();
     private final List<Integer> polls = new ArrayList<>();
     private final HttpServer server;
 
@@ -49,12 +52,21 @@ final class FakeGateway implements AutoCloseable {
             String sql = body.replaceAll("(?s).*\"statement\":\"(.*?)\"\\}.*", "$1");
             statements.add(sql);
             polls.add(0);
+            lastState.add("");
             json = "{\"operationHandle\":\"bbbbbbbb-0000-0000-0000-" + String.format("%012d", statements.size()) + "\"}";
         } else if (path.endsWith("/status")) {
             int idx = Integer.parseInt(path.replaceAll(".*-0*(\\d+)/status", "$1")) - 1;
             int n = polls.get(idx);
             polls.set(idx, n + 1);
-            json = "{\"status\":\"" + script.apply(statements.get(idx)).apply(n) + "\"}";
+            String state = script.apply(statements.get(idx)).apply(n);
+            lastState.set(idx, state);
+            json = "{\"status\":\"" + state + "\"}";
+        } else if (path.contains("/result/") && lastStateOf(path).equals("FINISHED")) {
+            String rows = resultRows.stream().map(r -> "{\"kind\":\"INSERT\",\"fields\":" + r.stream()
+                    .map(c -> c == null ? "null" : "\"" + c + "\"").collect(java.util.stream.Collectors.joining(",",
+                            "[", "]")) + "}").collect(java.util.stream.Collectors.joining(",", "[", "]"));
+            json = "{\"resultType\":\"PAYLOAD\",\"jobID\":\"0123456789abcdef0123456789abcdef\","
+                    + "\"results\":{\"data\":" + rows + "}}";
         } else if (path.contains("/result/")) {
             code = 500;
             json = "{\"errors\":[\"Internal server error.\",\"<Exception on server side:\\n"
@@ -75,6 +87,11 @@ final class FakeGateway implements AutoCloseable {
         ex.sendResponseHeaders(code, out.length);
         ex.getResponseBody().write(out);
         ex.close();
+    }
+
+    private String lastStateOf(String path) {
+        int idx = Integer.parseInt(path.replaceAll(".*-0*(\\d+)/result/.*", "$1")) - 1;
+        return lastState.get(idx);
     }
 
     @Override

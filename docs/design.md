@@ -76,10 +76,17 @@ Batch runs today. It needs Flink 2.4 or later, the first release with `csv.ignor
 write a header and quotes more eagerly than Kettle. Both are reported or documented. A global sort keeps its order by
 writing with one sink task.
 
-Streaming is not built. It needs a rule for every step on unbounded input. Row-wise steps stream. Group By and Merge Join
-need a window or state time-to-live. Sort is batch-only. These rules go into the plan before any streaming backend, so
-that `ktra check` can say "this step cannot stream" up front. Delivery guarantees (at-least-once, exactly-once) depend
-on the source and sink and are shown in the same report.
+Streaming runs for transformations whose steps work row by row. The rules are in `StreamingRules` and are shown by
+`ktra check --mode streaming`: a step that needs all rows (Sort, Unique Rows), needs a window (Group By) or has to
+change rows it already sent (outer joins) is refused with the reason. An inner join is allowed with a warning about its
+unbounded state.
+
+The input is a watched directory (`source.monitor-interval`), and the output adds part files that are committed when a
+checkpoint completes. A streaming run appends and never overwrites. Jobs are started through the SQL Gateway without
+waiting, and are listed and stopped through it too.
+
+Not done: Kafka input and output, windows, and any claim about exactly-once delivery. The restart-from-checkpoint
+behavior has not been tested, so it is not claimed.
 
 ## Open questions
 

@@ -25,7 +25,8 @@ public final class GatewayRunner {
         }
     }
 
-    public record SinkResult(String sinkId, GatewayClient.State state, String error) {
+    /** {@code jobId} is set for a streaming run, where the job goes on after the call returns. */
+    public record SinkResult(String sinkId, GatewayClient.State state, String error, String jobId) {
     }
 
     public record Result(boolean succeeded, List<SinkResult> sinks) {
@@ -35,6 +36,7 @@ public final class GatewayRunner {
     private final Map<String, String> sessionProperties = new LinkedHashMap<>();
     private final Duration pollInterval;
     private final Duration timeout;
+    private final boolean streaming;
 
     /**
      * @param extraProperties Flink options for the session, such as {@code parallelism.default}. They are applied after
@@ -42,9 +44,24 @@ public final class GatewayRunner {
      */
     public GatewayRunner(GatewayClient client, Map<String, String> extraProperties, Duration pollInterval,
                          Duration timeout) {
+        this(client, extraProperties, pollInterval, timeout, null);
+    }
+
+    /**
+     * @param checkpointInterval null for a batch run. For a streaming run, how often Flink checkpoints, such as
+     *                           {@code 30 s}. Files written by the job become visible when a checkpoint completes
+     */
+    public GatewayRunner(GatewayClient client, Map<String, String> extraProperties, Duration pollInterval,
+                         Duration timeout, String checkpointInterval) {
         this.client = client;
-        this.sessionProperties.put("execution.runtime-mode", "batch");
-        this.sessionProperties.put("table.dml-sync", "true");
+        this.streaming = checkpointInterval != null;
+        if (streaming) {
+            this.sessionProperties.put("execution.runtime-mode", "streaming");
+            this.sessionProperties.put("execution.checkpointing.interval", checkpointInterval);
+        } else {
+            this.sessionProperties.put("execution.runtime-mode", "batch");
+            this.sessionProperties.put("table.dml-sync", "true");
+        }
         this.sessionProperties.putAll(extraProperties);
         this.pollInterval = pollInterval;
         this.timeout = timeout;
@@ -93,12 +110,15 @@ public final class GatewayRunner {
                 listener.state(sinkId, s);
             }
             if (s.isTerminal()) {
-                return new SinkResult(sinkId, s, s == GatewayClient.State.ERROR ? client.errorOf(session, op) : null);
+                String job = streaming && s == GatewayClient.State.FINISHED && !sinkId.equals("(setup)")
+                        ? client.jobId(session, op) : null;
+                return new SinkResult(sinkId, s, s == GatewayClient.State.ERROR ? client.errorOf(session, op) : null,
+                        job);
             }
             if (System.nanoTime() > deadline) {
                 client.cancel(session, op);
                 listener.state(sinkId, GatewayClient.State.CANCELED);
-                return new SinkResult(sinkId, GatewayClient.State.CANCELED, "Timed out after " + timeout);
+                return new SinkResult(sinkId, GatewayClient.State.CANCELED, "Timed out after " + timeout, null);
             }
             Thread.sleep(pollInterval.toMillis());
         }

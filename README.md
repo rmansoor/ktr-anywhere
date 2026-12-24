@@ -19,7 +19,7 @@ Early. What works today, and how it was checked:
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
 | Flink submitter (SQL Gateway REST API) | works | unit tests against a fake gateway, and the orders example on a real local Flink 2.4.0 cluster (jobs `FINISHED` in the cluster, output as expected, a missing file reported with a readable message) |
-| Flink streaming | not started | |
+| Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a checkpoint is **not tested** |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
 
@@ -57,6 +57,27 @@ java -jar ktra-cli/target/ktra.jar run examples/orders/orders.ktr --target flink
 The gateway has no login of its own. A plain `http` gateway is accepted only on this machine, or with
 `--allow-insecure-http true`. If the gateway sits behind a proxy that wants a bearer token, give it with
 `--gateway-token-ref file:/path`.
+
+### Streaming on Flink
+
+```
+ktra check  stream.ktr --mode streaming        # says what cannot stream, and why
+ktra run    stream.ktr --target flink --mode streaming --gateway https://... \
+            --monitor-interval "10 s" --checkpoint-interval "30 s"
+ktra jobs   --gateway https://...
+ktra stop   JOBID --gateway https://...
+```
+
+In streaming mode the file name of an input step is the **directory that is watched**. Each new file is read once. The
+output is a directory that new part files are added to, and a part file appears when a checkpoint has completed.
+
+- Steps that work row by row stream: Filter Rows, Select Values, Calculator, Value Mapper, If Null, String Operations,
+  Replace in String, Number Ranges, Concat Fields, Switch/Case, Add Constants, Append Streams, Dummy.
+- Refused, with the reason: Sort Rows and Unique Rows (they need all rows), Group By (needs a window, and Kettle has no
+  window setting), outer joins (they change rows already sent). An inner join is allowed with a warning, because it
+  keeps both inputs in memory for as long as the job runs.
+- A streaming run does not overwrite. It adds files.
+- Not claimed: what happens when a job restarts from a checkpoint. That is not tested yet.
 
 ## How it works
 
@@ -171,7 +192,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 ## Roadmap
 
 1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
-2. Flink streaming: step rules for unbounded input, checkpoints, a way to run the SQL on a cluster.
+2. Streaming, next: Kafka input and output, windows for Group By, a restart-from-savepoint test, a Kubernetes operator
+   submitter.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
 4. Delta table input and output.
 
