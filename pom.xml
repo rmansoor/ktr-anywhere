@@ -87,6 +87,16 @@
     </dependencies>
   </dependencyManagement>
 
+  <profiles>
+    <!-- The Spoon plugin compiles against a local PDI 10.1 install: mvn -Pspoon -Dpdi.home=... verify -->
+    <profile>
+      <id>spoon</id>
+      <modules>
+        <module>ktra-spoon</module>
+      </modules>
+    </profile>
+  </profiles>
+
   <build>
     <pluginManagement>
       <plugins>

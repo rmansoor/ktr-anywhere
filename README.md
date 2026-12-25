@@ -22,6 +22,7 @@ Early. What works today, and how it was checked:
 | Kafka input and output | works on Flink streaming | `scripts/kafka-test.sh` runs the Kafka example against a real Kafka broker in Docker and a real Flink cluster. Messages already on the topic, new ones added while it runs, a message without a key, the topic, partition, offset and timestamp fields, and a restart from a savepoint (8 messages, each once). A worker crash was tried once by hand: 12 sent, 12 received, none twice. That is not a guarantee |
 | Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a savepoint, and recovery after a TaskManager crash, were tested on a real cluster with no row lost or written twice (`scripts/flink-restart-test.sh`, not part of CI because it needs a Flink install) |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
+| Spoon plugin for PDI 10.1 (run from the Run dialog) | works below the user interface | unit tests with PDI 10.1's own classes. An integration test loads the packaged plugin into a real PDI 10.1 environment next to all of PDI's plugins, fires Spoon's run extension point with Spoon's own run configuration handler, and the run went to Databricks serverless with output equal to the expected file. **Not tested: the menu item, the targets dialog and the progress window. They need a person to click through Spoon once** |
 | Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
 
 ## Quick start
@@ -115,6 +116,58 @@ output is a directory that new part files are added to, and a part file appears 
 - These tests used one cluster on one machine, one parallel task, a local file system and the stream example. They
   show the behavior for that setup. They do not prove it for other sources, sinks or file systems.
 - A crash can leave a hidden, unfinished part file (its name starts with a dot). Downstream readers do not see it.
+
+## Spoon (PDI 10.1)
+
+The `ktra-spoon` plugin lets you pick a Databricks or Flink target as the run configuration in Spoon's Run dialog.
+
+**Install.** Build it against your PDI install, then unzip it into PDI's `plugins` folder:
+
+```
+mvn -B -Pspoon -Dpdi.home=/path/to/data-integration verify
+unzip ktra-spoon/target/ktra-spoon-plugin.zip -d /path/to/data-integration/plugins
+```
+
+It must go in `data-integration/plugins` (it creates `plugins/ktra-spoon`). Spoon looks for its menu plugins only
+there, not in `~/.kettle/plugins`.
+
+**Use.**
+
+1. Tools > Databricks and Flink targets (ktra)... Add a target: a name, Databricks or Flink, and its settings. A
+   credential is never typed here: give where it is (`env:NAME` or `file:/path`). Saving runs `ktra target add`, so
+   the same checks apply as on the command line, and it adds a run configuration of the same name.
+2. Save the transformation (ktra runs the saved `.ktr` file).
+3. Run it, and choose the target as the run configuration. A window shows the output of ktra, with a Stop button.
+   Stop ends ktra, which cancels what is running on the cluster.
+
+**How it works.** The plugin is a thin layer for Java 17. It starts the ktra command line (`plugins/ktra-spoon/cli/ktra.bin`)
+in its own process: `ktra run FILE --target-name NAME`, with the Run dialog's parameters in a temporary file that only
+you can read. So it shares no library with PDI, and runs exactly what the command line runs. ktra needs Java 21: Spoon's
+own Java when it is 21, else `KTRA_JAVA_HOME`, or the Java 21 folder set in the targets dialog.
+
+Each target is also a run configuration entry with local, remote and clustered execution all off, so Spoon runs nothing
+itself when it is chosen. The plugin's extension point does the run.
+
+**Limits.**
+
+- Transformations only, from the Run dialog. A job, or a job entry that names a target, fails with a clear message.
+  It does not report success without running, which is what a run configuration that runs nothing would otherwise do.
+- Files only, not a repository.
+- The transformation's Logging tab stays empty. The output is in the ktra window and in Spoon's log.
+- If the run configuration of a target is changed in Spoon's own run configuration dialog, the run is refused. Save
+  the target again in the ktra dialog.
+- The menu item, the dialog and the progress window are not tested by the build. Click through them once after
+  installing.
+
+**Command line.** Targets work without Spoon too:
+
+```
+ktra target add "Databricks prod" --kind databricks --host https://... --warehouse ID --token-ref file:/path
+ktra target list
+ktra run orders.ktr --target-name "Databricks prod" -P INPUT_DIR=/Volumes/...
+```
+
+Targets live in `ktra-targets.json` in the Kettle directory (`$KETTLE_HOME/.kettle` or `~/.kettle`), or in `$KTRA_TARGETS`.
 
 ## How it works
 
@@ -246,7 +299,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 | `ktra-databricks` | SQL warehouse client, OAuth, program runner, schema capture and drift check |
 | `ktra-flink` | Flink SQL Gateway client and program runner |
 | `ktra-secret` | a credential that never prints its value, and references to where one is stored |
-| `ktra-cli` | `ktra` command |
+| `ktra-cli` | `ktra` command, saved targets |
+| `ktra-spoon` | Spoon plugin for PDI 10.1. Not in the default build: `-Pspoon -Dpdi.home=...` |
 | `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
 | `ktra-parity-flink` | the same on a local Flink |
 | `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `flink-restart-test.sh` and `kafka-test.sh`: restart and Kafka checks on a real Flink cluster |

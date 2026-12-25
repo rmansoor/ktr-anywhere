@@ -150,4 +150,36 @@ class GatewayTest {
             assertThrows(IllegalArgumentException.class, () -> control.stop("1'; DROP TABLE x --", false));
         }
     }
+
+    @Test
+    void cancelStopsTheOperationInFlightAndSkipsTheRest() throws Exception {
+        try (FakeGateway gw = new FakeGateway()) {
+            gw.script = sql -> n -> sql.contains("SELECT 1") ? "RUNNING" : n == 0 ? "RUNNING" : "FINISHED";
+            GatewayRunner r = runner(gw, Duration.ofSeconds(30));
+            Thread t = new Thread(() -> {
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException ignored) {
+                    // ignored
+                }
+                r.cancel();
+            });
+            t.start();
+            gw.script = sql -> n -> sql.contains("SELECT 1") && n < 1000 && !gw.calls.stream()
+                    .anyMatch(c -> c.path().endsWith("/cancel")) ? "RUNNING" : sql.contains("SELECT 1") ? "CANCELED"
+                    : n == 0 ? "RUNNING" : "FINISHED";
+            GatewayRunner.Result res = r.run(program(), new GatewayRunner.Listener() { });
+            t.join();
+            assertFalse(res.succeeded());
+            assertTrue(gw.calls.stream().anyMatch(c -> c.path().endsWith("/cancel")));
+            assertEquals(1, res.sinks().size(), "the second sink must not run after a cancel");
+        }
+    }
+
+    @Test
+    void anUnreachableGatewayIsNamedInTheError() {
+        GatewayClient c = new GatewayClient(URI.create("http://127.0.0.1:1"), null, false);
+        java.io.IOException e = assertThrows(java.io.IOException.class, () -> c.openSession(Map.of()));
+        assertTrue(e.getMessage().startsWith("Cannot connect to http://127.0.0.1:1"), e.getMessage());
+    }
 }

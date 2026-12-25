@@ -135,6 +135,9 @@ public final class StatementClient {
                         + res.statusCode() + errorMessage(res.body()));
             }
             return res.body();
+        } catch (java.net.ConnectException | java.net.http.HttpConnectTimeoutException e) {
+            throw new IOException("Cannot connect to " + host + " (" + (e.getMessage() == null
+                    ? e.getClass().getSimpleName() : e.getMessage()) + ")", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted");

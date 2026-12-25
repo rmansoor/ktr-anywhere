@@ -45,9 +45,19 @@ public final class Cli {
               stop    Stop a Flink job: ktra stop JOBID --gateway URL [--savepoint true].
               schema  Read the columns of every Table Input query from the warehouse and save them next to the
                       file (NAME.ktra.json). Needs the same options as run, and changes nothing else.
+              target  Saved run targets, used by --target-name and by the Spoon plugin:
+                        ktra target list [--json true]
+                        ktra target show NAME
+                        ktra target add NAME --kind databricks|flink [--replace true] [run options]
+                        ktra target remove NAME
 
             options:
               -P name=value        Set a transformation parameter (repeatable).
+              --params-file PATH   Read parameters from a properties file (name=value lines). -P wins over it.
+                                   Use it for values that must not show in the process list.
+              --target-name NAME   Use the options of a saved target. Options on the command line win.
+              --targets PATH       The targets file. Default $KTRA_TARGETS, else ktra-targets.json in the Kettle
+                                   directory ($KETTLE_HOME/.kettle or ~/.kettle).
               --host URL           Workspace URL, for run. Or env DATABRICKS_HOST.
               --warehouse ID       SQL warehouse ID, for run. Or env DATABRICKS_WAREHOUSE_ID.
               --token-ref REF      Where the access token is: env:NAME or file:/path. Default env:DATABRICKS_TOKEN.
@@ -87,6 +97,9 @@ public final class Cli {
         if (args.length >= 1 && (args[0].equals("jobs") || args[0].equals("stop"))) {
             return jobCommand(args);
         }
+        if (args.length >= 1 && args[0].equals("target")) {
+            return targetCommand(args);
+        }
         if (args.length < 2) {
             err.print(USAGE);
             return 2;
@@ -114,6 +127,24 @@ public final class Cli {
             }
         }
         try {
+            if (opts.containsKey("params-file")) {
+                java.util.Properties props = new java.util.Properties();
+                try (java.io.Reader in = java.nio.file.Files.newBufferedReader(Path.of(opts.get("params-file")),
+                        java.nio.charset.StandardCharsets.UTF_8)) {
+                    props.load(in);
+                }
+                for (String name : props.stringPropertyNames()) {
+                    params.putIfAbsent(name, props.getProperty(name));
+                }
+            }
+            if (opts.containsKey("target-name")) {
+                Map<String, String> merged = withTarget(opts);
+                if (merged == null) {
+                    return 2;
+                }
+                opts.clear();
+                opts.putAll(merged);
+            }
             if (command.equals("schema")) {
                 return schema(file, params, opts);
             }
@@ -163,8 +194,147 @@ public final class Cli {
                 }
             }
         } catch (Exception e) {
-            err.println("Error: " + e.getMessage());
+            err.println("Error: " + describe(e));
             return 1;
+        }
+    }
+
+    private static TargetStore store(Map<String, String> opts) {
+        return new TargetStore(TargetStore.resolve(opts.get("targets"), System.getenv()));
+    }
+
+    /** The options of the named target, with the command line options on top, or null after an error. */
+    private Map<String, String> withTarget(Map<String, String> opts) throws java.io.IOException {
+        TargetStore store = store(opts);
+        String name = opts.get("target-name");
+        TargetStore.Target t = store.load().get(name);
+        if (t == null) {
+            err.println("There is no target named '" + name + "' in " + store.file());
+            return null;
+        }
+        Map<String, String> merged = new LinkedHashMap<>(t.options());
+        merged.putAll(opts);
+        String wanted = t.kind() == TargetStore.Kind.FLINK ? "flink" : "databricks";
+        String given = opts.getOrDefault("target", wanted);
+        if (!given.equalsIgnoreCase(wanted)) {
+            err.println("The target '" + name + "' is a " + wanted + " target, but --target " + given + " was given");
+            return null;
+        }
+        merged.put("target", wanted);
+        return merged;
+    }
+
+    /** {@code target list|show|add|remove}. */
+    private int targetCommand(String[] args) {
+        if (args.length < 2) {
+            err.print(USAGE);
+            return 2;
+        }
+        String sub = args[1];
+        boolean named = sub.equals("show") || sub.equals("add") || sub.equals("remove");
+        int first = named ? 3 : 2;
+        if (named && (args.length < 3 || args[2].startsWith("--"))) {
+            err.println("ktra target " + sub + " needs a target name");
+            return 2;
+        }
+        Map<String, String> opts = new LinkedHashMap<>();
+        for (int i = first; i < args.length; i++) {
+            if (args[i].startsWith("--") && i + 1 < args.length) {
+                opts.put(args[i].substring(2), args[++i]);
+            } else {
+                err.println("Unexpected argument: " + args[i]);
+                return 2;
+            }
+        }
+        try {
+            TargetStore store = store(opts);
+            switch (sub) {
+                case "list" -> {
+                    var all = store.load();
+                    if ("true".equalsIgnoreCase(opts.get("json"))) {
+                        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+                        var array = json.createArrayNode();
+                        for (TargetStore.Target t : all.values()) {
+                            var node = array.addObject();
+                            node.put("name", t.name());
+                            node.put("kind", t.kind().name().toLowerCase(Locale.ROOT));
+                            var o = node.putObject("options");
+                            new java.util.TreeMap<>(t.options()).forEach(o::put);
+                        }
+                        out.println(json.writeValueAsString(array));
+                    } else if (all.isEmpty()) {
+                        out.println("No targets in " + store.file());
+                    } else {
+                        for (TargetStore.Target t : all.values()) {
+                            String where = t.kind() == TargetStore.Kind.FLINK ? t.options().get("gateway")
+                                    : t.options().get("host");
+                            out.println(t.name() + "  " + t.kind().name().toLowerCase(Locale.ROOT) + "  " + where);
+                        }
+                    }
+                    return 0;
+                }
+                case "show" -> {
+                    TargetStore.Target t = store.load().get(args[2]);
+                    if (t == null) {
+                        err.println("There is no target named '" + args[2] + "' in " + store.file());
+                        return 1;
+                    }
+                    out.println("name: " + t.name());
+                    out.println("kind: " + t.kind().name().toLowerCase(Locale.ROOT));
+                    new java.util.TreeMap<>(t.options()).forEach((k, v) -> out.println("--" + k + " " + v));
+                    return 0;
+                }
+                case "add" -> {
+                    String kind = opts.remove("kind");
+                    boolean replace = "true".equalsIgnoreCase(opts.remove("replace"));
+                    opts.remove("targets");
+                    if (kind == null) {
+                        err.println("ktra target add needs --kind databricks or --kind flink");
+                        return 2;
+                    }
+                    TargetStore.Kind k;
+                    try {
+                        k = TargetStore.Kind.valueOf(kind.toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        err.println("--kind must be databricks or flink");
+                        return 2;
+                    }
+                    store.put(new TargetStore.Target(args[2], k, opts), replace);
+                    out.println("Saved target '" + args[2] + "' in " + store.file());
+                    return 0;
+                }
+                case "remove" -> {
+                    if (!store.remove(args[2])) {
+                        err.println("There is no target named '" + args[2] + "' in " + store.file());
+                        return 1;
+                    }
+                    out.println("Removed target '" + args[2] + "'");
+                    return 0;
+                }
+                default -> {
+                    err.println("Unknown target command: " + sub);
+                    err.print(USAGE);
+                    return 2;
+                }
+            }
+        } catch (Exception e) {
+            err.println("Error: " + describe(e));
+            return 1;
+        }
+    }
+
+    /** Runs {@code action} when the JVM is asked to stop, such as by SIGTERM, while {@code body} runs. */
+    private static <T> T cancelOnShutdown(java.util.concurrent.Callable<T> body, Runnable action) throws Exception {
+        Thread hook = new Thread(action, "ktra-cancel");
+        Runtime.getRuntime().addShutdownHook(hook);
+        try {
+            return body.call();
+        } finally {
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook);
+            } catch (IllegalStateException ignored) {
+                // The JVM is shutting down already, and the hook is running.
+            }
         }
     }
 
@@ -217,7 +387,7 @@ public final class Cli {
             }
             return 0;
         } catch (Exception e) {
-            err.println("Error: " + e.getMessage());
+            err.println("Error: " + describe(e));
             return 1;
         }
     }
@@ -248,12 +418,13 @@ public final class Cli {
         GatewayRunner runner = new GatewayRunner(client, flinkOptions, Duration.ofSeconds(1),
                 Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))),
                 streaming ? opts.getOrDefault("checkpoint-interval", "30 s") : null);
-        GatewayRunner.Result res = runner.run(program, new GatewayRunner.Listener() {
+        GatewayRunner.Listener listener = new GatewayRunner.Listener() {
             @Override
             public void state(String sinkId, GatewayClient.State state) {
                 out.println("[" + sinkId + "] " + state);
             }
-        });
+        };
+        GatewayRunner.Result res = cancelOnShutdown(() -> runner.run(program, listener), runner::cancel);
         if (streaming && res.succeeded()) {
             res.sinks().forEach(x -> out.println("[" + x.sinkId() + "] job " + x.jobId()
                     + " is running. Stop it with: ktra stop " + x.jobId() + " --gateway ..."));
@@ -350,7 +521,7 @@ public final class Cli {
         program.diagnostics().forEach(x -> err.println(x));
         ProgramRunner runner = new ProgramRunner(ws.client(), Duration.ofSeconds(2),
                 Duration.ofMinutes(Long.parseLong(opts.getOrDefault("timeout-minutes", "60"))));
-        ProgramRunner.Result res = runner.run(program, new ProgramRunner.Listener() {
+        ProgramRunner.Listener listener = new ProgramRunner.Listener() {
             @Override
             public void submitted(String sinkId, String statementId) {
                 out.println("[" + sinkId + "] submitted " + statementId);
@@ -359,6 +530,13 @@ public final class Cli {
             @Override
             public void state(String sinkId, StatementClient.State state) {
                 out.println("[" + sinkId + "] " + state);
+            }
+        };
+        ProgramRunner.Result res = cancelOnShutdown(() -> runner.run(program, listener), () -> {
+            try {
+                runner.cancel();
+            } catch (java.io.IOException ignored) {
+                // Best effort: the statement times out on the warehouse otherwise.
             }
         });
         List<String> failures = new ArrayList<>();
@@ -371,5 +549,15 @@ public final class Cli {
 
     static String describe(Diagnostic d) {
         return d.toString();
+    }
+
+    /** The first message in the chain of causes, or the name of the error when none has one. */
+    static String describe(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t.getMessage() != null && !t.getMessage().isBlank()) {
+                return t.getMessage();
+            }
+        }
+        return e.getClass().getSimpleName();
     }
 }

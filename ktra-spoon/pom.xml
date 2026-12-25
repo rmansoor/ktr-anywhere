@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.rmansoor.ktra</groupId>
+    <artifactId>ktra-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>ktra-spoon</artifactId>
+  <name>ktra-spoon</name>
+  <description>
+    Spoon plugin for PDI 10.1: run a transformation on Databricks or Flink from the Run dialog. It is a thin layer that
+    starts the ktra command line, so it runs on Java 17 and shares no library with PDI. It compiles against the jars of
+    a local PDI install, which are not on a public Maven repository: build it with
+    mvn -Pspoon -Dpdi.home=/path/to/data-integration verify
+  </description>
+
+  <properties>
+    <!-- PDI 10.1 runs on Java 17 or 21, so the plugin is compiled for 17. -->
+    <maven.compiler.release>17</maven.compiler.release>
+    <pdi.version>10.1.0.0-1</pdi.version>
+    <!-- Any platform's SWT jar works for compiling. Linux: libswt/linux/x86_64/swt.jar, Windows: libswt/win64/swt.jar -->
+    <swt.jar.path>${pdi.home}/libswt/osx64/swt.jar</swt.jar.path>
+    <pdi.lib>${pdi.home}/lib</pdi.lib>
+  </properties>
+
+  <dependencies>
+    <!-- Only to build the command line first. The plugin does not load its classes: it starts it as a process. -->
+    <dependency>
+      <groupId>io.github.rmansoor.ktra</groupId>
+      <artifactId>ktra-cli</artifactId>
+      <version>${project.version}</version>
+      <scope>provided</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>kettle-core</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/kettle-core-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>kettle-engine</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/kettle-engine-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>kettle-ui-swt</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/kettle-ui-swt-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>commons-xul-core</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/commons-xul-core-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>metastore</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/metastore-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>pentaho-metastore-locator-api</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/pentaho-metastore-locator-api-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>swt</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${swt.jar.path}</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>jface</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/org.eclipse.jface-3.31.0.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>eclipse-core-commands</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/org.eclipse.core.commands-3.11.100.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>eclipse-equinox-common</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/org.eclipse.equinox.common-3.18.100.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/jackson-databind-2.18.11.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>jackson-core</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.lib}/jackson-core-2.18.11.jar</systemPath>
+    </dependency>
+    <!-- Tests read the plugin's entries with Spoon's own run configuration class. Not part of the plugin. -->
+    <dependency>
+      <groupId>pdi</groupId>
+      <artifactId>pdi-engine-configuration-impl</artifactId>
+      <version>${pdi.version}</version>
+      <scope>system</scope>
+      <systemPath>${pdi.home}/plugins/pdi-engine-configuration-plugin/pdi-engine-configuration-impl-${pdi.version}.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <id>need-pdi-home</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireProperty>
+                  <property>pdi.home</property>
+                  <message>Set -Dpdi.home to a PDI 10.1 data-integration folder.</message>
+                </requireProperty>
+                <requireFilesExist>
+                  <files>
+                    <file>${pdi.lib}/kettle-core-${pdi.version}.jar</file>
+                  </files>
+                  <message>No kettle-core-${pdi.version}.jar in ${pdi.lib}. Check -Dpdi.home and -Dpdi.version.</message>
+                </requireFilesExist>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- A real classpath on the command line, so that the lib/* wildcard below is expanded by Java. -->
+          <useManifestOnlyJar>false</useManifestOnlyJar>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${pdi.lib}/*</additionalClasspathElement>
+            <additionalClasspathElement>${pdi.home}/plugins/pdi-engine-configuration-plugin/*</additionalClasspathElement>
+          </additionalClasspathElements>
+          <systemPropertyVariables>
+            <ktra.cli.jar>${project.basedir}/../ktra-cli/target/ktra.jar</ktra.cli.jar>
+            <ktra.examples>${project.basedir}/../examples</ktra.examples>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <version>3.7.1</version>
+        <executions>
+          <execution>
+            <id>plugin-folder</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+            <configuration>
+              <finalName>ktra-spoon-plugin</finalName>
+              <appendAssemblyId>false</appendAssemblyId>
+              <descriptors>
+                <descriptor>src/assembly/plugin.xml</descriptor>
+              </descriptors>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.2.5</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <!-- The same class path and Java options as PDI's launcher and spoon.sh. -->
+          <useManifestOnlyJar>false</useManifestOnlyJar>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${pdi.home}/classes</additionalClasspathElement>
+            <additionalClasspathElement>${pdi.home}</additionalClasspathElement>
+            <additionalClasspathElement>${pdi.home}/ui</additionalClasspathElement>
+            <additionalClasspathElement>${pdi.lib}/*</additionalClasspathElement>
+            <additionalClasspathElement>${swt.jar.path}</additionalClasspathElement>
+          </additionalClasspathElements>
+          <systemPropertyVariables>
+            <pdi.home>${pdi.home}</pdi.home>
+            <ktra.plugin.dir>${project.build.directory}/ktra-spoon-plugin/ktra-spoon</ktra.plugin.dir>
+            <ktra.examples>${project.basedir}/../examples</ktra.examples>
+            <java.locale.providers>COMPAT,SPI</java.locale.providers>
+          </systemPropertyVariables>
+          <argLine>-Xmx2g -XX:+IgnoreUnrecognizedVMOptions -Djava.locale.providers=COMPAT,SPI
+            --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
+            --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED
+            --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.math=ALL-UNNAMED
+            --add-opens=java.base/java.security=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED
+            --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.net.www.protocol.jar=ALL-UNNAMED
+            --add-opens=java.base/sun.net.www.protocol.file=ALL-UNNAMED
+            --add-opens=java.base/sun.net.www.protocol.http=ALL-UNNAMED
+            --add-opens=java.base/sun.net.www.protocol.https=ALL-UNNAMED
+            --add-opens=java.base/sun.reflect.misc=ALL-UNNAMED
+            --add-opens=java.management/javax.management=ALL-UNNAMED
+            --add-opens=java.management/javax.management.openmbean=ALL-UNNAMED
+            --add-opens=java.naming/com.sun.jndi.ldap=ALL-UNNAMED
+            --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

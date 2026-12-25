@@ -37,6 +37,11 @@ public final class GatewayRunner {
     private final Duration pollInterval;
     private final Duration timeout;
     private final boolean streaming;
+    private final java.util.concurrent.atomic.AtomicBoolean cancelRequested =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    /** The session and operation in flight, as {session, operation}, or null. */
+    private final java.util.concurrent.atomic.AtomicReference<String[]> current =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * @param extraProperties Flink options for the session, such as {@code parallelism.default}. They are applied after
@@ -67,6 +72,22 @@ public final class GatewayRunner {
         this.timeout = timeout;
     }
 
+    /**
+     * Cancels the statement in flight and skips the rest. Safe to call from another thread. A streaming job that has
+     * already been submitted keeps running: stop it with {@link JobControl#stop}.
+     */
+    public void cancel() {
+        cancelRequested.set(true);
+        String[] c = current.get();
+        if (c != null) {
+            try {
+                client.cancel(c[0], c[1]);
+            } catch (IOException ignored) {
+                // Best effort.
+            }
+        }
+    }
+
     public Result run(SqlProgram program, Listener listener) throws IOException, InterruptedException {
         if (program.dialect() != Dialect.FLINK) {
             throw new IllegalArgumentException("Only the FLINK dialect can run on a Flink cluster");
@@ -81,6 +102,9 @@ public final class GatewayRunner {
                 }
             }
             for (SqlProgram.SinkStatement st : program.statements()) {
+                if (cancelRequested.get()) {
+                    return new Result(false, results);
+                }
                 SinkResult r = execute(st.sinkId(), session, st.sql(), listener);
                 results.add(r);
                 if (r.state() != GatewayClient.State.FINISHED) {
@@ -100,6 +124,7 @@ public final class GatewayRunner {
     private SinkResult execute(String sinkId, String session, String sql, Listener listener)
             throws IOException, InterruptedException {
         String op = client.submit(session, sql);
+        current.set(new String[] {session, op});
         listener.submitted(sinkId, op);
         long deadline = System.nanoTime() + timeout.toNanos();
         GatewayClient.State last = null;
@@ -110,6 +135,7 @@ public final class GatewayRunner {
                 listener.state(sinkId, s);
             }
             if (s.isTerminal()) {
+                current.set(null);
                 String job = streaming && s == GatewayClient.State.FINISHED && !sinkId.equals("(setup)")
                         ? client.jobId(session, op) : null;
                 return new SinkResult(sinkId, s, s == GatewayClient.State.ERROR ? client.errorOf(session, op) : null,

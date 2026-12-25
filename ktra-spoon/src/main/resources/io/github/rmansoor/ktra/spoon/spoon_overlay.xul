@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<overlay id="ktra-overlay" xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul">
+  <menupopup id="tools-popup">
+    <menuseparator id="ktra-separator"/>
+    <menuitem id="ktra-targets" label="Databricks and Flink targets (ktra)..." command="ktra.openTargets()"/>
+  </menupopup>
+</overlay>
