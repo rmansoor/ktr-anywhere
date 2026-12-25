@@ -152,8 +152,11 @@ itself when it is chosen. The plugin's extension point does the run.
 
 **Limits.**
 
-- Transformations only, from the Run dialog. A job, or a job entry that names a target, fails with a clear message.
-  It does not report success without running, which is what a run configuration that runs nothing would otherwise do.
+- A Transformation job entry can name a target as its run configuration. When the job runs,
+  the entry runs the transformation with ktra and waits. The entry gets the job's parameter values. A failed run fails
+  the entry, so the job follows its failure hop. Stopping the job stops ktra, which cancels what runs on the cluster.
+  The entry returns no result rows or files to the job, and its row counts stay at zero.
+- A whole job, or a Job entry, cannot run on a target. That fails with a clear message.
 - Files only, not a repository.
 - The transformation's Logging tab stays empty. The output is in the ktra window and in Spoon's log.
 - If the run configuration of a target is changed in Spoon's own run configuration dialog, the run is refused. Save

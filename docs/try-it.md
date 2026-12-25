@@ -123,8 +123,12 @@ You should see `ktra-spoon-0.1.0-SNAPSHOT.jar` and `cli/ktra.bin`. It has to be 
 5. Did the window open and show the output, and end with "Finished"?
 6. Did Spoon also start a local run (step metrics, errors in Logging)? It should not.
 7. Run it again and press **Stop** while it shows PENDING or RUNNING. Does it end with "Failed (exit code ...)"?
-8. Optional: a job with a Transformation entry for `orders.ktr` and run configuration `Databricks spoon`. Running
-   the job should fail that entry with "is a ktra target ... cannot be used for a job".
+8. Optional: a job. Create a job with START, then a Transformation entry for `orders.ktr` with run configuration
+   `Databricks spoon`, then a Write To Log entry on the success hop and another on the failure hop. Add the job
+   parameters `INPUT_DIR` and `OUTPUT_DIR` with the paths from step 5. Run the job. The Logging tab should show the
+   ktra output lines from the entry, then the success hop's message. Then set `INPUT_DIR` to a folder that does not
+   exist and run again: the entry should fail with "failed (exit code 1)" and the job should take the failure hop.
+   Run once more and press Stop while the entry runs: it should end with "the job was stopped".
 
 ## 9. Optional: compare with real Kettle
 

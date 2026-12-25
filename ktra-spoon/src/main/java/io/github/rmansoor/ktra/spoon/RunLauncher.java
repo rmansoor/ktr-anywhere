@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Starts {@code ktra run FILE --target-name NAME} in its own process and shows its output. Parameter values go through
@@ -43,8 +45,7 @@ final class RunLauncher implements KtraRunExtensionPoint.Launcher {
         Path paramsFile = writeParameters(parameters);
         Process process;
         try {
-            process = KtraCommand.start(List.of("run", transMeta.getFilename(), "--target-name", target.name(),
-                    "--targets", Targets.file().toString(), "--params-file", paramsFile.toString()));
+            process = KtraCommand.start(runArgs(transMeta, target, paramsFile));
         } catch (KettleException e) {
             delete(paramsFile);
             throw e;
@@ -71,6 +72,59 @@ final class RunLauncher implements KtraRunExtensionPoint.Launcher {
         }, "ktra-run");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** How long a stopped run may take to cancel its remote statement before it is killed. */
+    static final long STOP_GRACE_MILLIS = 60_000;
+
+    @Override
+    public int runAndWait(TransMeta transMeta, Targets.Target target, Map<String, String> parameters,
+                          LogChannelInterface log, BooleanSupplier stopRequested) throws KettleException {
+        Path paramsFile = writeParameters(parameters);
+        Process process;
+        try {
+            process = KtraCommand.start(runArgs(transMeta, target, paramsFile));
+        } catch (KettleException e) {
+            delete(paramsFile);
+            throw e;
+        }
+        // If the JVM ends first (Kitchen is stopped), the run must not go on without anyone watching it.
+        Thread onExit = new Thread(process::destroy, "ktra-stop-on-exit");
+        Runtime.getRuntime().addShutdownHook(onExit);
+        Thread reader = new Thread(() -> KtraCommand.readLines(process.getInputStream(),
+                line -> log.logBasic("ktra: " + line)), "ktra-output");
+        reader.setDaemon(true);
+        reader.start();
+        try {
+            long stoppingSince = 0;
+            while (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
+                if (stoppingSince == 0 && stopRequested.getAsBoolean()) {
+                    log.logBasic("ktra: the job was stopped, stopping the run");
+                    process.destroy(); // ktra cancels the remote statement or job when it gets this signal
+                    stoppingSince = System.currentTimeMillis();
+                } else if (stoppingSince != 0 && System.currentTimeMillis() - stoppingSince > STOP_GRACE_MILLIS) {
+                    process.destroyForcibly();
+                }
+            }
+            reader.join(2000);
+            return process.exitValue();
+        } catch (InterruptedException e) {
+            process.destroy();
+            Thread.currentThread().interrupt();
+            throw new KettleException("Interrupted while ktra was running");
+        } finally {
+            delete(paramsFile);
+            try {
+                Runtime.getRuntime().removeShutdownHook(onExit);
+            } catch (IllegalStateException ignored) {
+                // The JVM is shutting down; the hook runs.
+            }
+        }
+    }
+
+    private static List<String> runArgs(TransMeta transMeta, Targets.Target target, Path paramsFile) {
+        return List.of("run", transMeta.getFilename(), "--target-name", target.name(),
+                "--targets", Targets.file().toString(), "--params-file", paramsFile.toString());
     }
 
     private static Monitor monitorFor(String title, LogChannelInterface log) {

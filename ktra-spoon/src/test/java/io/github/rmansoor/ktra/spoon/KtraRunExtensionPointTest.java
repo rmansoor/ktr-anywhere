@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,8 +34,12 @@ class KtraRunExtensionPointTest {
     private final List<String> launched = new ArrayList<>();
     private final Map<String, String> launchedParams = new HashMap<>();
     private String problem;
+    private int exitCode;
+    private final AtomicBoolean jobStopped = new AtomicBoolean();
+    private BooleanSupplier stopSeenByRun;
     private KtraRunExtensionPoint.Launcher savedLauncher;
     private KtraRunExtensionPoint.Lookup savedLookup;
+    private KtraRunExtensionPoint.Jobs savedJobs;
     private final LogChannelInterface log = new LogChannel("test");
 
     @BeforeAll
@@ -45,10 +51,25 @@ class KtraRunExtensionPointTest {
     void fakes() {
         savedLauncher = KtraRunExtensionPoint.launcher;
         savedLookup = KtraRunExtensionPoint.lookup;
-        KtraRunExtensionPoint.launcher = (meta, target, params, l) -> {
-            launched.add(meta.getFilename() + " on " + target.name());
-            launchedParams.putAll(params);
+        savedJobs = KtraRunExtensionPoint.jobs;
+        KtraRunExtensionPoint.launcher = new KtraRunExtensionPoint.Launcher() {
+            @Override
+            public void launch(TransMeta meta, Targets.Target target, Map<String, String> params,
+                               LogChannelInterface l) {
+                launched.add(meta.getFilename() + " on " + target.name());
+                launchedParams.putAll(params);
+            }
+
+            @Override
+            public int runAndWait(TransMeta meta, Targets.Target target, Map<String, String> params,
+                                  LogChannelInterface l, BooleanSupplier stopRequested) {
+                launched.add("waited for " + meta.getFilename() + " on " + target.name());
+                launchedParams.putAll(params);
+                stopSeenByRun = stopRequested;
+                return exitCode;
+            }
         };
+        KtraRunExtensionPoint.jobs = jobMeta -> jobStopped::get;
         KtraRunExtensionPoint.lookup = new KtraRunExtensionPoint.Lookup() {
             @Override
             public Targets.Target find(String name, LogChannelInterface l) {
@@ -66,6 +87,7 @@ class KtraRunExtensionPointTest {
     void restore() {
         KtraRunExtensionPoint.launcher = savedLauncher;
         KtraRunExtensionPoint.lookup = savedLookup;
+        KtraRunExtensionPoint.jobs = savedJobs;
     }
 
     private static TransMeta savedTrans() {
@@ -141,16 +163,71 @@ class KtraRunExtensionPointTest {
         assertTrue(launched.isEmpty());
     }
 
-    @Test
-    void aJobEntryThatRunsAKtraTargetFailsInsteadOfReportingSuccess() {
-        JobMeta job = new JobMeta();
-        KettleException e = assertThrows(KettleException.class,
-                () -> call(transConfig("Databricks prod"), job, savedTrans(), null));
-        assertTrue(e.getMessage().contains("cannot be used for a job"), e.getMessage());
+    /** A transformation as a job entry loads it: from the file, with the entry's parameter values set. */
+    private static TransMeta entryTrans() throws Exception {
+        TransMeta tm = savedTrans();
+        tm.addParameterDefinition("INPUT_DIR", "/default/in", "");
+        tm.addParameterDefinition("OUTPUT_DIR", "/default/out", "");
+        tm.addParameterDefinition("UNSET", "", "");
+        tm.setParameterValue("OUTPUT_DIR", "/Volumes/c/s/v/out");
+        tm.activateParameters();
+        tm.setVariable("Internal.Entry.Current.Directory", "/work");
+        return tm;
+    }
 
+    @Test
+    void aTransformationJobEntryRunsKtraAndWaitsForIt() throws Exception {
+        TransExecutionConfiguration c = transConfig("Databricks prod");
+
+        call(c, new JobMeta(), entryTrans(), null);
+
+        assertEquals(List.of("waited for /work/orders.ktr on Databricks prod"), launched);
+        assertEquals(Map.of("INPUT_DIR", "/default/in", "OUTPUT_DIR", "/Volumes/c/s/v/out"), launchedParams,
+                "the entry's values and the defaults; empty values are left out");
+        assertFalse(c.isExecutingLocally(), "with all three off, the entry reports the result of the ktra run");
+        assertFalse(c.isExecutingRemotely());
+        assertFalse(c.isExecutingClustered());
+    }
+
+    @Test
+    void aFailedRunFailsTheJobEntry() {
+        exitCode = 2;
+        KettleException e = assertThrows(KettleException.class,
+                () -> call(transConfig("Databricks prod"), new JobMeta(), entryTrans(), null));
+        assertTrue(e.getMessage().contains("failed (exit code 2)"), e.getMessage());
+    }
+
+    @Test
+    void stoppingTheJobStopsTheRunAndFailsTheEntry() {
+        exitCode = 143;
+        jobStopped.set(true);
+        KettleException e = assertThrows(KettleException.class,
+                () -> call(transConfig("Databricks prod"), new JobMeta(), entryTrans(), null));
+        assertTrue(e.getMessage().contains("the job was stopped"), e.getMessage());
+        assertTrue(stopSeenByRun.getAsBoolean(), "the run sees the job's stop flag");
+    }
+
+    @Test
+    void aJobEntryIsCheckedBeforeAnythingRuns() {
+        problem = "changed in Spoon";
+        assertThrows(KettleException.class,
+                () -> call(transConfig("Databricks prod"), new JobMeta(), entryTrans(), null));
+        problem = null;
+        TransMeta unnamed = new TransMeta();
+        KettleException e = assertThrows(KettleException.class,
+                () -> call(transConfig("Databricks prod"), new JobMeta(), unnamed, null));
+        assertTrue(e.getMessage().contains(".ktr file"), e.getMessage());
+        assertTrue(launched.isEmpty());
+    }
+
+    @Test
+    void aWholeJobOrAJobEntryWithAKtraTargetFails() {
+        JobMeta job = new JobMeta();
         JobExecutionConfiguration jc = new JobExecutionConfiguration();
         jc.setRunConfiguration("Databricks prod");
-        assertThrows(KettleException.class, () -> call(jc, job, job, null), "a job run from Spoon fails too");
+        KettleException e = assertThrows(KettleException.class, () -> call(jc, job, job, null),
+                "a job run from Spoon, or a Job entry, with a ktra target");
+        assertTrue(e.getMessage().contains("cannot run a whole job"), e.getMessage());
         assertTrue(launched.isEmpty());
     }
 
