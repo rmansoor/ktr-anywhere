@@ -3,11 +3,11 @@
   <info>
     <name>clean_people</name>
     <description>Two files appended, then cleaned: case, value mapping, null fill, text replace, constants.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/clean</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>INPUT_DIR</name><default_value>examples/clean</default_value></parameter>
-    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
-  </parameters>
   <order>
     <hop><from>People 1</from><to>Append</to><enabled>Y</enabled></hop>
     <hop><from>People 2</from><to>Append</to><enabled>Y</enabled></hop>
@@ -23,6 +23,7 @@
   <step>
     <name>People 1</name>
     <type>TextFileInput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
@@ -36,10 +37,60 @@
       <field><name>status</name><type>String</type><trim_type>none</trim_type></field>
       <field><name>note</name><type>String</type><trim_type>none</trim_type></field>
     </fields>
+    <accept_filenames>N</accept_filenames>
+    <passing_through_fields>N</passing_through_fields>
+    <accept_field/>
+    <accept_stepname/>
+    <enclosure_breaks>N</enclosure_breaks>
+    <escapechar/>
+    <footer>N</footer>
+    <nr_footerlines>1</nr_footerlines>
+    <line_wrapped>N</line_wrapped>
+    <nr_wraps>1</nr_wraps>
+    <layout_paged>N</layout_paged>
+    <nr_lines_per_page>80</nr_lines_per_page>
+    <nr_lines_doc_header>0</nr_lines_doc_header>
+    <noempty>Y</noempty>
+    <include>N</include>
+    <include_field/>
+    <rownum>N</rownum>
+    <rownumByFile>N</rownumByFile>
+    <rownum_field/>
+    <format>UNIX</format>
+    <encoding/>
+    <length/>
+    <add_to_result_filenames>Y</add_to_result_filenames>
+    <limit>0</limit>
+    <error_ignored>N</error_ignored>
+    <skip_bad_files>N</skip_bad_files>
+    <file_error_field/>
+    <file_error_message_field/>
+    <error_line_skipped>N</error_line_skipped>
+    <error_count_field/>
+    <error_fields_field/>
+    <error_text_field/>
+    <bad_line_files_destination_directory/>
+    <bad_line_files_extension>warning</bad_line_files_extension>
+    <error_line_files_destination_directory/>
+    <error_line_files_extension>error</error_line_files_extension>
+    <line_number_files_destination_directory/>
+    <line_number_files_extension>line</line_number_files_extension>
+    <date_format_lenient>Y</date_format_lenient>
+    <date_format_locale>en_US</date_format_locale>
+    <shortFileFieldName/>
+    <pathFieldName/>
+    <hiddenFieldName/>
+    <lastModificationTimeFieldName/>
+    <uriNameFieldName/>
+    <rootUriNameFieldName/>
+    <extensionFieldName/>
+    <sizeFieldName/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>People 2</name>
     <type>TextFileInput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
@@ -53,16 +104,68 @@
       <field><name>status</name><type>String</type><trim_type>none</trim_type></field>
       <field><name>note</name><type>String</type><trim_type>none</trim_type></field>
     </fields>
+    <accept_filenames>N</accept_filenames>
+    <passing_through_fields>N</passing_through_fields>
+    <accept_field/>
+    <accept_stepname/>
+    <enclosure_breaks>N</enclosure_breaks>
+    <escapechar/>
+    <footer>N</footer>
+    <nr_footerlines>1</nr_footerlines>
+    <line_wrapped>N</line_wrapped>
+    <nr_wraps>1</nr_wraps>
+    <layout_paged>N</layout_paged>
+    <nr_lines_per_page>80</nr_lines_per_page>
+    <nr_lines_doc_header>0</nr_lines_doc_header>
+    <noempty>Y</noempty>
+    <include>N</include>
+    <include_field/>
+    <rownum>N</rownum>
+    <rownumByFile>N</rownumByFile>
+    <rownum_field/>
+    <format>UNIX</format>
+    <encoding/>
+    <length/>
+    <add_to_result_filenames>Y</add_to_result_filenames>
+    <limit>0</limit>
+    <error_ignored>N</error_ignored>
+    <skip_bad_files>N</skip_bad_files>
+    <file_error_field/>
+    <file_error_message_field/>
+    <error_line_skipped>N</error_line_skipped>
+    <error_count_field/>
+    <error_fields_field/>
+    <error_text_field/>
+    <bad_line_files_destination_directory/>
+    <bad_line_files_extension>warning</bad_line_files_extension>
+    <error_line_files_destination_directory/>
+    <error_line_files_extension>error</error_line_files_extension>
+    <line_number_files_destination_directory/>
+    <line_number_files_extension>line</line_number_files_extension>
+    <date_format_lenient>Y</date_format_lenient>
+    <date_format_locale>en_US</date_format_locale>
+    <shortFileFieldName/>
+    <pathFieldName/>
+    <hiddenFieldName/>
+    <lastModificationTimeFieldName/>
+    <uriNameFieldName/>
+    <rootUriNameFieldName/>
+    <extensionFieldName/>
+    <sizeFieldName/>
+    <GUI><xloc>96</xloc><yloc>224</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Append</name>
     <type>Append</type>
+    <copies>1</copies>
     <head_name>People 1</head_name>
     <tail_name>People 2</tail_name>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Name</name>
     <type>StringOperations</type>
+    <copies>1</copies>
     <fields>
       <field>
         <in_stream_name>name</in_stream_name>
@@ -76,10 +179,12 @@
         <remove_special_characters>none</remove_special_characters>
       </field>
     </fields>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Country</name>
     <type>ValueMapper</type>
+    <copies>1</copies>
     <field_to_use>country</field_to_use>
     <target_field>country_name</target_field>
     <non_match_default>Other</non_match_default>
@@ -88,10 +193,12 @@
       <field><source_value>DE</source_value><target_value>Germany</target_value></field>
       <field><source_value/><target_value>Unknown</target_value></field>
     </fields>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Status</name>
     <type>ValueMapper</type>
+    <copies>1</copies>
     <field_to_use>status</field_to_use>
     <target_field/>
     <non_match_default/>
@@ -99,10 +206,12 @@
       <field><source_value>A</source_value><target_value>Active</target_value></field>
       <field><source_value>I</source_value><target_value>Inactive</target_value></field>
     </fields>
+    <GUI><xloc>864</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Nulls</name>
     <type>IfNull</type>
+    <copies>1</copies>
     <replaceAllByValue/>
     <replaceAllMask/>
     <selectFields>Y</selectFields>
@@ -112,10 +221,12 @@
     <fields>
       <field><name>note</name><value>n/a</value><mask/><set_empty_string>N</set_empty_string></field>
     </fields>
+    <GUI><xloc>1056</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Replace</name>
     <type>ReplaceString</type>
+    <copies>1</copies>
     <fields>
       <field>
         <in_stream_name>note</in_stream_name>
@@ -130,27 +241,43 @@
         <is_unicode>N</is_unicode>
       </field>
     </fields>
+    <GUI><xloc>1248</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Consts</name>
     <type>Constant</type>
+    <copies>1</copies>
     <fields>
       <field><name>source</name><type>String</type><nullif>web</nullif><set_empty_string>N</set_empty_string></field>
       <field><name>version</name><type>Integer</type><nullif>2</nullif><set_empty_string>N</set_empty_string></field>
     </fields>
+    <GUI><xloc>1440</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Pass</name>
     <type>Dummy</type>
+    <copies>1</copies>
+    <GUI><xloc>1632</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Out</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
     <compression>None</compression>
     <file><name>${OUTPUT_DIR}/clean_people</name><append>N</append></file>
     <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>1824</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

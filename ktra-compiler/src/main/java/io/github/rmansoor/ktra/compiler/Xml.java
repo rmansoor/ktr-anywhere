@@ -67,6 +67,13 @@ final class Xml {
         return t != null && t.trim().equalsIgnoreCase("Y");
     }
 
+    /** A flag that is true for Y, yes or true in any case, as some Kettle steps read it. Missing is false. */
+    static boolean flag(Element parent, String name) {
+        String t = text(parent, name);
+        return t != null && (t.trim().equalsIgnoreCase("Y") || t.trim().equalsIgnoreCase("yes")
+                || t.trim().equalsIgnoreCase("true"));
+    }
+
     static boolean isBlank(String s) {
         return s == null || s.isBlank();
     }

@@ -1,0 +1,6 @@
+cust_id;customer;region_name
+3;Chen;Asia Pacific
+1;Ada;Europe
+4;Dana;Europe
+2;Bob;United States
+5;Eli;

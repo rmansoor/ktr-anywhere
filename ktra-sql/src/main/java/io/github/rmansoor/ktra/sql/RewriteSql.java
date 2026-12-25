@@ -56,8 +56,16 @@ final class RewriteSql {
                 yield emptyIsNull(e);
             }
             case Node.NumberRange nr -> numberRange(nr, c, f);
-            case Node.ReplaceText t -> emptyIsNull((t.regex() ? "regexp_replace(" : "replace(") + c + ", "
-                    + f.str(t.search()) + ", " + f.str(t.replacement()) + ")");
+            case Node.ReplaceText t -> {
+                if (!t.caseInsensitive() && !t.unicode()) {
+                    yield emptyIsNull((t.regex() ? "regexp_replace(" : "replace(") + c + ", "
+                            + f.str(t.search()) + ", " + f.str(t.replacement()) + ")");
+                }
+                // Kettle's pattern flags as inline flags: (?i) ignores ASCII case only, (?U) is Unicode classes.
+                String flags = "(?" + (t.caseInsensitive() ? "i" : "") + (t.unicode() ? "U" : "") + ")";
+                String pattern = flags + (t.regex() ? t.search() : java.util.regex.Pattern.quote(t.search()));
+                yield emptyIsNull("regexp_replace(" + c + ", " + f.str(pattern) + ", " + f.str(t.replacement()) + ")");
+            }
         };
     }
 

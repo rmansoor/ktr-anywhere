@@ -183,7 +183,11 @@ class KtrCompilerTest {
     void unsupportedOptionsOfTheNewStepsAreRefused() {
         assertTrue(errorsOf("S", "ReplaceString", "<fields><field><in_stream_name>k</in_stream_name>"
                 + "<replace_string>a</replace_string><replace_by_string>b</replace_by_string>"
-                + "<case_sensitive>N</case_sensitive></field></fields>").toString().contains("case-insensitive"));
+                + "<case_sensitive>no</case_sensitive></field></fields>").isEmpty(), "case-insensitive works");
+        assertTrue(errorsOf("S", "ReplaceString", "<fields><field><in_stream_name>k</in_stream_name>"
+                + "<replace_string>a</replace_string><replace_by_string>b</replace_by_string>"
+                + "<whole_word>yes</whole_word></field></fields>").toString().contains("whole word"),
+                "Kettle's yes is read as true");
         assertTrue(errorsOf("S", "ReplaceString", "<fields><field><in_stream_name>k</in_stream_name>"
                 + "<replace_string>a</replace_string><replace_by_string>$1</replace_by_string>"
                 + "<case_sensitive>Y</case_sensitive></field></fields>").toString().contains("special"));
@@ -235,7 +239,7 @@ class KtrCompilerTest {
                     <fields><field><name>k</name><type>String</type></field></fields></step>
                   <step><name>S</name><type>SwitchCase</type><fieldname>k</fieldname>
                     <case_value_type>String</case_value_type><default_target_step/>
-                    <case_values><case_value><value>a</value><target_step>Y</target_step></case_value></case_values></step>
+                    <cases><case><value>a</value><target_step>Y</target_step></case></cases></step>
                   <step><name>X</name><type>TextFileOutput</type><file><name>/o</name></file></step>
                 </transformation>""";
         assertTrue(compileXml(xml).diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
@@ -528,5 +532,56 @@ class KtrCompilerTest {
         assertFalse(r.hasErrors(), r.diagnostics().toString());
         Node.KafkaSecurity sec = ((Node.KafkaSource) r.plan().node("Consumer")).security();
         assertEquals(List.of("KAFKA_PASSWORD", "KEYSTORE_PASSWORD", "KEY_PASSWORD"), sec.secretNames());
+    }
+
+    @Test
+    void replaceInStringReadsItsFlagsAsKettleDoes() {
+        java.util.function.Function<String, Node.ReplaceText> op = flags -> {
+            String xml = "<transformation><order><hop><from>A</from><to>S</to><enabled>Y</enabled></hop>"
+                    + "<hop><from>S</from><to>O</to><enabled>Y</enabled></hop></order>"
+                    + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                    + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                    + "<step><name>S</name><type>ReplaceString</type><fields><field><in_stream_name>k</in_stream_name>"
+                    + "<replace_string>a.b</replace_string><replace_by_string>x</replace_by_string>" + flags
+                    + "</field></fields></step>"
+                    + "<step><name>O</name><type>TextFileOutput</type><file><name>/o</name></file></step>"
+                    + "</transformation>";
+            CompileResult r = compileXml(xml);
+            assertFalse(r.hasErrors(), r.diagnostics().toString());
+            return (Node.ReplaceText) ((Node.Rewrite) r.plan().node("S")).ops().get(0);
+        };
+        Node.ReplaceText missing = op.apply("");
+        assertTrue(missing.caseInsensitive() && !missing.regex() && !missing.unicode(),
+                "a missing flag is false, so the search ignores case");
+        Node.ReplaceText saved = op.apply("<use_regex>yes</use_regex><case_sensitive>yes</case_sensitive>"
+                + "<is_unicode>true</is_unicode>");
+        assertTrue(saved.regex() && !saved.caseInsensitive() && saved.unicode(), "as Spoon saves it");
+        assertTrue(op.apply("<case_sensitive>Y</case_sensitive>").caseInsensitive() == false);
+    }
+
+    /**
+     * The examples must open and run in Spoon and Pan (CWDI-427): Kettle needs copies to start a step, draws a step
+     * without a position at 0,0, and reads parameters only inside info.
+     */
+    @Test
+    void everyExampleIsAFileThatKettleCanOpenAndRun() throws Exception {
+        List<java.nio.file.Path> files;
+        try (var s = java.nio.file.Files.walk(EXAMPLES)) {
+            files = s.filter(f -> f.toString().endsWith(".ktr")).sorted().toList();
+        }
+        assertTrue(files.size() >= 9, files.toString());
+        for (java.nio.file.Path f : files) {
+            org.w3c.dom.Element root = Xml.parse(java.nio.file.Files.newInputStream(f)).getDocumentElement();
+            assertNull(Xml.child(root, "parameters"), f + ": parameters must be inside <info>");
+            java.util.Set<String> positions = new java.util.HashSet<>();
+            for (org.w3c.dom.Element step : Xml.children(root, "step")) {
+                String name = Xml.text(step, "name");
+                assertEquals("1", Xml.text(step, "copies", "").trim(), f + " " + name + ": copies");
+                org.w3c.dom.Element gui = Xml.child(step, "GUI");
+                assertNotNull(gui, f + " " + name + ": no canvas position");
+                assertTrue(positions.add(Xml.text(gui, "xloc") + "," + Xml.text(gui, "yloc")),
+                        f + " " + name + ": two steps at the same position");
+            }
+        }
     }
 }

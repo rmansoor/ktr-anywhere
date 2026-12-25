@@ -10,14 +10,17 @@
   <step>
     <name>Get rows from result</name>
     <type>RowsFromResult</type>
+    <copies>1</copies>
     <fields>
       <field><name>Key</name><type>String</type></field>
       <field><name>Message</name><type>String</type></field>
     </fields>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Upper</name>
     <type>StringOperations</type>
+    <copies>1</copies>
     <fields>
       <field>
         <in_stream_name>Message</in_stream_name>
@@ -31,5 +34,6 @@
         <remove_special_characters>none</remove_special_characters>
       </field>
     </fields>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

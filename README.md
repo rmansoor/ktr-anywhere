@@ -23,7 +23,7 @@ Early. What works today, and how it was checked:
 | Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a savepoint, and recovery after a TaskManager crash, were tested on a real cluster with no row lost or written twice (`scripts/flink-restart-test.sh`, not part of CI because it needs a Flink install) |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Spoon plugin for PDI 10.1 (run from the Run dialog) | works below the user interface | unit tests with PDI 10.1's own classes. An integration test loads the packaged plugin into a real PDI 10.1 environment next to all of PDI's plugins, fires Spoon's run extension point with Spoon's own run configuration handler, and the run went to Databricks serverless with output equal to the expected file. **Not tested: the menu item, the targets dialog and the progress window. They need a person to click through Spoon once** |
-| Real Kettle comparison | not done | the expected output files in `examples/*/expected` were worked out by hand from the input data and the Kettle source. `scripts/kettle-goldens.sh PDI_HOME` replaces them with real Kettle output, and the parity tests then use those |
+| Real Kettle comparison | partly matches | `scripts/kettle-goldens.sh` ran the orders, join, clean, route and concat examples in real PDI 10.1 (Pan), and its output is in `examples/*/kettle`. The parity tests compare ktra with it. 5 of the 9 outputs match (join with the same rows in another order). The other 4 differ only because ktra does not carry Kettle's field length and date format yet: Kettle pads strings to their field length and writes dates with the input field's format (CWDI-429). Those 4 are compared with hand-written files that equal Kettle's output apart from that |
 
 ## Quick start
 
@@ -322,7 +322,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Roadmap
 
-1. Real Kettle goldens: run `scripts/kettle-goldens.sh` on a PDI install and commit the result.
+1. Field length and date format, so that all example outputs match real Kettle (CWDI-429). Empty lines in a CSV
+   file on Flink (CWDI-428).
 2. Streaming, next: windows for Group By, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
@@ -342,7 +343,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 | `ktra-spoon` | Spoon plugin for PDI 10.1. Not in the default build: `-Pspoon -Dpdi.home=...` |
 | `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
 | `ktra-parity-flink` | the same on a local Flink |
-| `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `flink-restart-test.sh`, `kafka-test.sh` and `kafka-secure-test.sh`: restart and Kafka checks on a real Flink cluster |
+| `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `kettle-defaults.sh`: adds Kettle's default values to the steps of a hand-written `.ktr`, so Spoon and Pan can open and run it. `flink-restart-test.sh`, `kafka-test.sh` and `kafka-secure-test.sh`: restart and Kafka checks on a real Flink cluster |
 | `examples` | sample transformations, data and expected output |
 
 ## License

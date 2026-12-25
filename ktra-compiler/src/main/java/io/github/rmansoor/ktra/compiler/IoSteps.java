@@ -91,8 +91,15 @@ final class IoSteps {
         Element el = s.el();
         Element file = Xml.child(el, "file");
         boolean ok = true;
-        String[] refused = {"accept_filenames", "include", "rownum", "rownumByFile", "noempty", "footer",
+        String[] refused = {"accept_filenames", "include", "rownum", "rownumByFile", "footer",
                 "line_wrapped", "layout_paged"};
+        // Kettle skips empty lines when noempty is Y or missing (its default). Kept empty lines would be rows of
+        // NULLs, which the engines' CSV readers do not produce.
+        if ("N".equalsIgnoreCase(Xml.text(el, "noempty", "").trim())) {
+            c.error(s.name(), "Keeping empty lines (\"Skip empty lines\" off) is not supported. Empty lines are "
+                    + "skipped");
+            ok = false;
+        }
         for (String flag : refused) {
             if (Xml.yes(el, flag)) {
                 c.error(s.name(), "The option '" + flag + "' is not supported");

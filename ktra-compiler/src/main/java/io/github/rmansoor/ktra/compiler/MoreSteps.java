@@ -184,12 +184,12 @@ final class MoreSteps {
             String out = Xml.text(f, "out_stream_name", "").trim();
             String search = c.text(f, "replace_string", "");
             String by = c.text(f, "replace_by_string", "");
-            boolean regex = Xml.yes(f, "use_regex");
-            if (Xml.isBlank(Xml.text(f, "case_sensitive")) ? false : !Xml.yes(f, "case_sensitive")) {
-                c.error(s.name(), "Field '" + in + "': case-insensitive replacement is not supported");
-                ok = false;
-            }
-            if (Xml.yes(f, "whole_word")) {
+            // Kettle writes these flags as yes/no and reads Y, yes or true. A missing flag is false, so a field
+            // without case_sensitive is replaced ignoring case.
+            boolean regex = Xml.flag(f, "use_regex");
+            boolean caseInsensitive = !Xml.flag(f, "case_sensitive");
+            boolean unicode = Xml.flag(f, "is_unicode");
+            if (Xml.flag(f, "whole_word")) {
                 c.error(s.name(), "Field '" + in + "': 'whole word' is not supported");
                 ok = false;
             }
@@ -213,7 +213,8 @@ final class MoreSteps {
                         + "characters even for plain text search. This is not supported");
                 ok = false;
             }
-            ops.add(new Node.ReplaceText(in, out.isEmpty() ? null : out, search, by, regex));
+            ops.add(new Node.ReplaceText(in, out.isEmpty() ? null : out, search, by, regex, caseInsensitive,
+                    unicode));
         }
         if (ops.isEmpty() && ok) {
             c.error(s.name(), "No fields");
@@ -235,7 +236,7 @@ final class MoreSteps {
         }
         String field = c.text(el, "fieldname", "").trim();
         List<Node.SwitchCase> cases = new ArrayList<>();
-        for (Element cv : Xml.children(Xml.child(el, "case_values"), "case_value")) {
+        for (Element cv : Xml.children(Xml.child(el, "cases"), "case")) {
             String value = c.text(cv, "value", "");
             String target = Xml.text(cv, "target_step", "").trim();
             if (target.isEmpty()) {
@@ -259,10 +260,18 @@ final class MoreSteps {
             c.error(s.name(), "'Redirect duplicate row' is not supported");
             ok = false;
         }
-        if (!Xml.children(Xml.child(el, "fields"), "field").isEmpty()) {
-            c.error(s.name(), "Comparing only some fields is not supported. Kettle keeps the first row of each run, "
-                    + "and SQL has no first row. Remove the compare fields to compare whole rows");
-            ok = false;
+        // Spoon lists the compare fields (its Get button lists all of them). Listing every input field compares whole
+        // rows, which is supported; that is checked where the input fields are known. Kettle ignores case when
+        // case_insensitive is missing or not N.
+        List<String> compare = new ArrayList<>();
+        for (Element f : Xml.children(Xml.child(el, "fields"), "field")) {
+            String name = Xml.text(f, "name", "").trim();
+            compare.add(name);
+            if (!"N".equalsIgnoreCase(Xml.text(f, "case_insensitive", "").trim())) {
+                c.error(s.name(), "Field '" + name + "': comparing while ignoring case is not supported. Clear "
+                        + "\"Ignore case\"");
+                ok = false;
+            }
         }
         String count = Xml.yes(el, "count_rows") ? Xml.text(el, "count_field", "").trim() : null;
         if (count != null && count.isEmpty()) {
@@ -273,7 +282,7 @@ final class MoreSteps {
             c.warn(s.name(), "Kettle removes only duplicates that are next to each other, so it needs sorted input. "
                     + "This engine removes all duplicates");
         }
-        return ok ? new Node.Distinct(s.name(), count) : null;
+        return ok ? new Node.Distinct(s.name(), count, compare) : null;
     }
 
     static Node numberRange(Ctx c, KtrCompiler.StepInfo s) {

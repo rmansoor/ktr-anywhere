@@ -149,7 +149,12 @@ public final class KtrCompiler {
                 values.put("Internal.Entry.Current.Directory", baseDir.toString());
                 values.put("Internal.Transformation.Filename.Directory", baseDir.toString());
             }
-            Element params = Xml.child(root, "parameters");
+            // Kettle reads the parameters inside <info>, and ignores a <parameters> anywhere else.
+            Element params = Xml.child(Xml.child(root, "info"), "parameters");
+            if (Xml.child(root, "parameters") != null) {
+                diags.add(Diagnostic.warn(null, "<parameters> is outside <info>, so Kettle does not see these "
+                        + "parameters, and neither does ktra. Move it into <info>"));
+            }
             for (Element p : Xml.children(params, "parameter")) {
                 String name = Xml.text(p, "name");
                 String dflt = Xml.text(p, "default_value");

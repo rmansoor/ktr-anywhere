@@ -3,11 +3,11 @@
   <info>
     <name>concat_people</name>
     <description>Concat Fields in formatted mode and in fast data dump mode, with removal of the used fields.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/concat</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>INPUT_DIR</name><default_value>examples/concat</default_value></parameter>
-    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
-  </parameters>
   <order>
     <hop><from>People</from><to>Line</to><enabled>Y</enabled></hop>
     <hop><from>Line</from><to>Fast</to><enabled>Y</enabled></hop>
@@ -16,6 +16,7 @@
   <step>
     <name>People</name>
     <type>CsvInput</type>
+    <copies>1</copies>
     <filename>${INPUT_DIR}/people.csv</filename>
     <separator>,</separator>
     <enclosure>"</enclosure>
@@ -29,10 +30,22 @@
       <field><name>born</name><type>Date</type><format>yyyy-MM-dd</format><trim_type>none</trim_type></field>
       <field><name>note</name><type>String</type><trim_type>none</trim_type></field>
     </fields>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>N</lazy_conversion>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Line</name>
     <type>ConcatFields</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <enclosure_forced>N</enclosure_forced>
@@ -58,10 +71,18 @@
       <targetFieldLength>0</targetFieldLength>
       <removeSelectedFields>N</removeSelectedFields>
     </ConcatFields>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Fast</name>
     <type>ConcatFields</type>
+    <copies>1</copies>
     <separator>-</separator>
     <enclosure/>
     <enclosure_forced>N</enclosure_forced>
@@ -83,10 +104,18 @@
       <targetFieldLength>0</targetFieldLength>
       <removeSelectedFields>Y</removeSelectedFields>
     </ConcatFields>
+    <format>UNIX</format>
+    <compression>None</compression>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Out</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <separator>|</separator>
     <enclosure>'</enclosure>
     <header>Y</header>
@@ -97,5 +126,15 @@
       <field><name>line</name><type>String</type></field>
       <field><name>fast</name><type>String</type></field>
     </fields>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

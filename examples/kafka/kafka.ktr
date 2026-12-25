@@ -3,11 +3,11 @@
   <info>
     <name>kafka_upper</name>
     <description>Reads a topic, upper-cases the messages in a sub-transformation, writes them to another topic and to a file.</description>
+    <parameters>
+      <parameter><name>BOOTSTRAP</name><default_value>localhost:9092</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-kafka-out</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>BOOTSTRAP</name><default_value>localhost:9092</default_value></parameter>
-    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-kafka-out</default_value></parameter>
-  </parameters>
   <order>
     <hop><from>Kafka Consumer</from><to>Kafka Producer</to><enabled>Y</enabled></hop>
     <hop><from>Kafka Consumer</from><to>File</to><enabled>Y</enabled></hop>
@@ -15,6 +15,7 @@
   <step>
     <name>Kafka Consumer</name>
     <type>KafkaConsumerInput</type>
+    <copies>1</copies>
     <distribute>N</distribute>
     <clusterName/>
     <topic>ktra_in</topic>
@@ -35,10 +36,15 @@
       <option property="security.protocol" value="PLAINTEXT" />
     </advancedConfig>
     <SUB_STEP>Upper</SUB_STEP>
+    <PARALLELISM>1</PARALLELISM>
+    <prefetchMessageCount>100000</prefetchMessageCount>
+    <AUTO_COMMIT>Y</AUTO_COMMIT>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Kafka Producer</name>
     <type>KafkaProducerOutput</type>
+    <copies>1</copies>
     <connectionType>DIRECT</connectionType>
     <directBootstrapServers>${BOOTSTRAP}</directBootstrapServers>
     <clusterName/>
@@ -46,15 +52,29 @@
     <clientId>ktra</clientId>
     <keyField>Key</keyField>
     <messageField>Message</messageField>
+    <advancedConfig>
+    </advancedConfig>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>File</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>N</header>
     <compression>None</compression>
     <file><name>${OUTPUT_DIR}</name><append>N</append></file>
     <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>288</xloc><yloc>224</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

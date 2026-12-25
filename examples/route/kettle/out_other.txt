@@ -1,0 +1,2 @@
+id;kind;amount
+5;Z;20.0

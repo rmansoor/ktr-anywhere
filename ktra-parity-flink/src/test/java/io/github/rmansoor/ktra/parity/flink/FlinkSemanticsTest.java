@@ -147,4 +147,15 @@ class FlinkSemanticsTest {
         assertEquals(List.of("1,15.0", "2,0.5", "3,12345678.5", "4,10000000000.0", "5,0.00001",
                 "6,0.1234567891", "7,-2.5", "8,0.0", "9,"), lines(dir.resolve("out")));
     }
+
+    @Test
+    @org.junit.jupiter.api.Disabled("CWDI-428: Flink's csv format fails on an empty line (Row length mismatch)")
+    void anEmptyLineIsSkippedAsKettleDoesByDefault(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("in.csv"), "id,a,b\n1,3,3\n\n2,,3\n\n");
+        Node.CsvSource source = new Node.CsvSource("in", dir.resolve("in.csv").toString(), ",", "\"", true,
+                numbers(dir).fields());
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", false, List.of("id", "a", "b"));
+        execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(source, sink), List.of(Edge.of("in", "out"))));
+        assertEquals(List.of("1,3,3", "2,,3"), lines(dir.resolve("out")));
+    }
 }

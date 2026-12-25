@@ -142,4 +142,14 @@ class SemanticsParityTest {
         assertEquals(List.of("1,15.0", "2,0.5", "3,12345678.5", "4,10000000000.0", "5,0.00001",
                 "6,0.1234567891", "7,-2.5", "8,0.0", "9,"), lines);
     }
+
+    @Test
+    void anEmptyLineIsSkippedAsKettleDoesByDefault(@TempDir Path dir) throws IOException {
+        Path in = dir.resolve("in.csv");
+        Files.writeString(in, "id,a,b\n1,3,3\n\n2,,3\n\n");
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ",", "\"", false, List.of("id", "a", "b"));
+        spark.run(SqlBackend.lower(new Plan(Plan.CURRENT_VERSION, "t", List.of(source(in), sink),
+                List.of(Edge.of("in", "out"))), Dialect.SPARK));
+        assertEquals(List.of("1,3,3", "2,,3"), LocalSpark.readLines(dir.resolve("out")).stream().sorted().toList());
+    }
 }

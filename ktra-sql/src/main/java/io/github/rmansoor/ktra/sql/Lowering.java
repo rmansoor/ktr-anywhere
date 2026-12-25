@@ -116,6 +116,12 @@ final class Lowering {
             }
             case Node.Distinct d -> {
                 List<Field> sc = inSchema(n, Edge.IN);
+                if (!d.compareFields().isEmpty() && !new java.util.HashSet<>(d.compareFields())
+                        .equals(sc.stream().map(Field::name).collect(Collectors.toSet()))) {
+                    throw new io.github.rmansoor.ktra.ir.PlanException(n.id() + ": comparing only some fields "
+                            + d.compareFields() + " is not supported. Kettle keeps the first row of each run, and SQL "
+                            + "has no first row. List all fields of the input, or none, to compare whole rows");
+                }
                 String sql = d.countField() == null || d.countField().isEmpty()
                         ? "SELECT DISTINCT " + cols(sc) + " FROM " + in(n, Edge.IN)
                         : "SELECT " + cols(sc) + ", CAST(COUNT(*) AS " + flavor.type(DataType.INTEGER) + ") AS "

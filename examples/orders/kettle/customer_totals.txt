@@ -1,0 +1,4 @@
+customer;revenue;orders
+Acme;33.0;2
+Globex;109.0;2
+Initech;40.0;1

@@ -3,11 +3,11 @@
   <info>
     <name>customers_with_regions</name>
     <description>Left outer join of customers to regions, rows without a region keep an empty region.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/join</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>INPUT_DIR</name><default_value>examples/join</default_value></parameter>
-    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
-  </parameters>
   <order>
     <hop><from>Customers</from><to>Sort customers</to><enabled>Y</enabled></hop>
     <hop><from>Regions</from><to>Sort regions</to><enabled>Y</enabled></hop>
@@ -19,6 +19,7 @@
   <step>
     <name>Customers</name>
     <type>CsvInput</type>
+    <copies>1</copies>
     <filename>${INPUT_DIR}/customers.csv</filename>
     <separator>;</separator>
     <enclosure>"</enclosure>
@@ -28,10 +29,22 @@
       <field><name>cust_name</name><type>String</type><trim_type>none</trim_type></field>
       <field><name>region_code</name><type>String</type><trim_type>none</trim_type></field>
     </fields>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>Y</lazy_conversion>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Regions</name>
     <type>CsvInput</type>
+    <copies>1</copies>
     <filename>${INPUT_DIR}/regions.csv</filename>
     <separator>;</separator>
     <enclosure>"</enclosure>
@@ -40,45 +53,77 @@
       <field><name>code</name><type>String</type><trim_type>none</trim_type></field>
       <field><name>region_name</name><type>String</type><trim_type>none</trim_type></field>
     </fields>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>Y</lazy_conversion>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>224</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Sort customers</name>
     <type>SortRows</type>
+    <copies>1</copies>
     <unique_rows>N</unique_rows>
     <fields>
       <field><name>region_code</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
     </fields>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Sort regions</name>
     <type>SortRows</type>
+    <copies>1</copies>
     <unique_rows>N</unique_rows>
     <fields>
       <field><name>code</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
     </fields>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <GUI><xloc>288</xloc><yloc>224</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Join</name>
     <type>MergeJoin</type>
+    <copies>1</copies>
     <join_type>LEFT OUTER</join_type>
     <step1>Sort customers</step1>
     <step2>Sort regions</step2>
     <keys_1><key>region_code</key></keys_1>
     <keys_2><key>code</key></keys_2>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Pick</name>
     <type>SelectValues</type>
+    <copies>1</copies>
     <fields>
       <field><name>cust_id</name></field>
       <field><name>cust_name</name><rename>customer</rename></field>
       <field><name>region_name</name></field>
       <select_unspecified>N</select_unspecified>
     </fields>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Out</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
@@ -88,5 +133,15 @@
       <append>N</append>
     </file>
     <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>864</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

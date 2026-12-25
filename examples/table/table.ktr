@@ -3,10 +3,10 @@
   <info>
     <name>table_totals</name>
     <description>Reads a table, totals per customer, writes another table.</description>
+    <parameters>
+      <parameter><name>SCHEMA</name><default_value>default</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>SCHEMA</name><default_value>default</default_value></parameter>
-  </parameters>
   <connection>
     <name>databricks</name>
     <server>dbc-example.cloud.databricks.com</server>
@@ -25,6 +25,7 @@
   <step>
     <name>Read</name>
     <type>TableInput</type>
+    <copies>1</copies>
     <connection>databricks</connection>
     <sql>SELECT order_id, customer, qty, price, order_date
 FROM ${SCHEMA}.ktra_orders
@@ -34,18 +35,29 @@ WHERE qty &gt; 0</sql>
     <execute_each_row>N</execute_each_row>
     <variables_active>Y</variables_active>
     <lazy_conversion_active>N</lazy_conversion_active>
+    <cached_row_meta_active>N</cached_row_meta_active>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Sort</name>
     <type>SortRows</type>
+    <copies>1</copies>
     <unique_rows>N</unique_rows>
     <fields>
       <field><name>customer</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
     </fields>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Totals</name>
     <type>GroupBy</type>
+    <copies>1</copies>
     <all_rows>N</all_rows>
     <add_linenr>N</add_linenr>
     <give_back_row>N</give_back_row>
@@ -54,10 +66,17 @@ WHERE qty &gt; 0</sql>
       <field><aggregate>units</aggregate><subject>qty</subject><type>SUM</type></field>
       <field><aggregate>orders</aggregate><subject>order_id</subject><type>COUNT_ANY</type></field>
     </fields>
+    <ignore_aggregate>N</ignore_aggregate>
+    <field_ignore/>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>grp</prefix>
+    <linenr_fieldname/>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Write</name>
     <type>TableOutput</type>
+    <copies>1</copies>
     <connection>databricks</connection>
     <schema>${SCHEMA}</schema>
     <table>ktra_totals</table>
@@ -70,5 +89,13 @@ WHERE qty &gt; 0</sql>
     <tablename_in_field>N</tablename_in_field>
     <tablename_in_table>N</tablename_in_table>
     <return_keys>N</return_keys>
+    <partitioning_field/>
+    <partitioning_daily>N</partitioning_daily>
+    <partitioning_monthly>Y</partitioning_monthly>
+    <tablename_field/>
+    <return_field/>
+    <fields>
+    </fields>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

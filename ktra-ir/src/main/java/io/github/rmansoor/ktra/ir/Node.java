@@ -209,12 +209,21 @@ public sealed interface Node {
      * {@code replacement} may use $1. Otherwise {@code search} is plain text. Text columns only.
      */
     @JsonTypeName("replaceText")
-    record ReplaceText(String field, String target, String search, String replacement, boolean regex)
-            implements RewriteOp {
+    /**
+     * Kettle Replace in String for one field: a Java regular expression (or the literal text), replaced everywhere.
+     * {@code caseInsensitive} ignores ASCII case, and {@code unicode} uses Unicode character classes, as Kettle's
+     * pattern flags do.
+     */
+    record ReplaceText(String field, String target, String search, String replacement, boolean regex,
+                       boolean caseInsensitive, boolean unicode) implements RewriteOp {
         public ReplaceText {
             Objects.requireNonNull(field, "field");
             Objects.requireNonNull(search, "search");
             Objects.requireNonNull(replacement, "replacement");
+        }
+
+        public ReplaceText(String field, String target, String search, String replacement, boolean regex) {
+            this(field, target, search, replacement, regex, false, false);
         }
     }
 
@@ -293,9 +302,18 @@ public sealed interface Node {
      * to the output.
      */
     @JsonTypeName("distinct")
-    record Distinct(String id, String countField) implements Node {
+    /**
+     * Kettle Unique Rows on whole rows. {@code compareFields} are the fields the step lists. They must be all fields of
+     * the input, which is checked where the input is known. An empty list means all fields.
+     */
+    record Distinct(String id, String countField, List<String> compareFields) implements Node {
         public Distinct {
             Objects.requireNonNull(id, "id");
+            compareFields = compareFields == null ? List.of() : List.copyOf(compareFields);
+        }
+
+        public Distinct(String id, String countField) {
+            this(id, countField, null);
         }
     }
 

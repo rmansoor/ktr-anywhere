@@ -3,17 +3,17 @@
   <info>
     <name>orders_by_customer</name>
     <description>Valid orders, line totals, revenue per customer.</description>
+    <parameters>
+      <parameter>
+        <name>INPUT_DIR</name>
+        <default_value>examples/orders</default_value>
+      </parameter>
+      <parameter>
+        <name>OUTPUT_DIR</name>
+        <default_value>/tmp/ktra-out</default_value>
+      </parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter>
-      <name>INPUT_DIR</name>
-      <default_value>examples/orders</default_value>
-    </parameter>
-    <parameter>
-      <name>OUTPUT_DIR</name>
-      <default_value>/tmp/ktra-out</default_value>
-    </parameter>
-  </parameters>
   <order>
     <hop><from>Orders</from><to>Valid</to><enabled>Y</enabled></hop>
     <hop><from>Valid</from><to>Calc</to><enabled>Y</enabled></hop>
@@ -25,6 +25,7 @@
   <step>
     <name>Orders</name>
     <type>CsvInput</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <filename>${INPUT_DIR}/orders.csv</filename>
     <separator>,</separator>
@@ -37,10 +38,22 @@
       <field><name>price</name><type>Number</type><format/><decimal>.</decimal><group/><trim_type>none</trim_type></field>
       <field><name>order_date</name><type>Date</type><format>yyyy-MM-dd</format><decimal/><group/><trim_type>none</trim_type></field>
     </fields>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>Y</lazy_conversion>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Valid</name>
     <type>FilterRows</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <send_true_to>Calc</send_true_to>
     <send_false_to>Rejected</send_false_to>
@@ -65,10 +78,12 @@
         </conditions>
       </condition>
     </compare>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Calc</name>
     <type>Calculator</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <calculation>
       <field_name>line_total</field_name>
@@ -85,19 +100,30 @@
       <value_type>Integer</value_type>
       <remove>N</remove>
     </calculation>
+    <failIfNoFile>Y</failIfNoFile>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Sort</name>
     <type>SortRows</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <unique_rows>N</unique_rows>
     <fields>
       <field><name>customer</name><ascending>Y</ascending><case_sensitive>Y</case_sensitive><collator_enabled>N</collator_enabled></field>
     </fields>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Totals</name>
     <type>GroupBy</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <all_rows>N</all_rows>
     <add_linenr>N</add_linenr>
@@ -109,10 +135,17 @@
       <field><aggregate>revenue</aggregate><subject>line_total</subject><type>SUM</type></field>
       <field><aggregate>orders</aggregate><subject>order_id</subject><type>COUNT_ANY</type></field>
     </fields>
+    <ignore_aggregate>N</ignore_aggregate>
+    <field_ignore/>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>grp</prefix>
+    <linenr_fieldname/>
+    <GUI><xloc>864</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Out</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <separator>;</separator>
     <enclosure>"</enclosure>
@@ -131,10 +164,20 @@
       <field><name>revenue</name><type>Number</type></field>
       <field><name>orders</name><type>Integer</type></field>
     </fields>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>1056</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Rejected</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <distribute>Y</distribute>
     <separator>;</separator>
     <enclosure>"</enclosure>
@@ -147,5 +190,14 @@
       <split>N</split>
     </file>
     <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>480</xloc><yloc>224</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>

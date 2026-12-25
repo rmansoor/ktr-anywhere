@@ -3,11 +3,11 @@
   <info>
     <name>stream_events</name>
     <description>Keeps only big events and labels them. Every step works row by row, so it can stream.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>/tmp/ktra-stream/in</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-stream/out</default_value></parameter>
+    </parameters>
   </info>
-  <parameters>
-    <parameter><name>INPUT_DIR</name><default_value>/tmp/ktra-stream/in</default_value></parameter>
-    <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-stream/out</default_value></parameter>
-  </parameters>
   <order>
     <hop><from>Events</from><to>Big</to><enabled>Y</enabled></hop>
     <hop><from>Big</from><to>Label</to><enabled>Y</enabled></hop>
@@ -16,6 +16,7 @@
   <step>
     <name>Events</name>
     <type>CsvInput</type>
+    <copies>1</copies>
     <filename>${INPUT_DIR}</filename>
     <separator>,</separator>
     <enclosure>"</enclosure>
@@ -25,10 +26,22 @@
       <field><name>kind</name><type>String</type><trim_type>none</trim_type></field>
       <field><name>amount</name><type>Number</type><decimal>.</decimal><trim_type>none</trim_type></field>
     </fields>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>Y</lazy_conversion>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Big</name>
     <type>FilterRows</type>
+    <copies>1</copies>
     <send_true_to>Label</send_true_to>
     <send_false_to/>
     <compare>
@@ -40,10 +53,12 @@
         <value><name>constant</name><type>Number</type><text>10</text><isnull>N</isnull></value>
       </condition>
     </compare>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Label</name>
     <type>ValueMapper</type>
+    <copies>1</copies>
     <field_to_use>kind</field_to_use>
     <target_field>label</target_field>
     <non_match_default>Other</non_match_default>
@@ -51,15 +66,27 @@
       <field><source_value>A</source_value><target_value>Alpha</target_value></field>
       <field><source_value>B</source_value><target_value>Beta</target_value></field>
     </fields>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
   <step>
     <name>Out</name>
     <type>TextFileOutput</type>
+    <copies>1</copies>
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>N</header>
     <compression>None</compression>
     <file><name>${OUTPUT_DIR}</name><append>N</append></file>
     <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <format>UNIX</format>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>672</xloc><yloc>96</yloc><draw>Y</draw></GUI>
   </step>
 </transformation>
