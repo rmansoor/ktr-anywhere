@@ -98,17 +98,9 @@ class FlinkExamplesParityTest {
         return rows(lines).stream().sorted(java.util.Comparator.comparing(Object::toString)).toList();
     }
 
-    /**
-     * Outputs where real Kettle differs from ktra only by field metadata that ktra does not carry yet (CWDI-429): the
-     * date format of the input field, and strings padded to their field length. These are compared with the
-     * hand-written files, which equal Kettle's output apart from that. Remove an entry when CWDI-429 is done.
-     */
-    private static final java.util.Set<String> KNOWN_METADATA_DIFFERENCES = java.util.Set.of(
-            "orders/rejected_orders", "clean/clean_people", "route/out_bc", "concat/concat_people");
-
     private static List<String> expectedBody(String example, String file) throws IOException {
         Path kettle = EXAMPLES.resolve(example).resolve("kettle").resolve(file + ".txt");
-        Path path = Files.exists(kettle) && !KNOWN_METADATA_DIFFERENCES.contains(example + "/" + file) ? kettle
+        Path path = Files.exists(kettle) ? kettle
                 : EXAMPLES.resolve(example).resolve("expected").resolve(file + ".csv");
         return Files.readAllLines(path).stream().skip(1).toList();
     }
@@ -168,5 +160,14 @@ class FlinkExamplesParityTest {
         List<List<String>> act = actual("concat", "concat_people").stream()
                 .map(l -> fields(l, '|', '\'')).sorted(java.util.Comparator.comparing(Object::toString)).toList();
         assertEquals(exp, act);
+    }
+
+    /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
+    @Test
+    void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {
+        run("formats", "formats.ktr");
+        for (String name : List.of("plain", "listed", "counts", "more")) {
+            assertEquals(sortedRows(expectedBody("formats", name)), sortedRows(actual("formats", name)), name);
+        }
     }
 }

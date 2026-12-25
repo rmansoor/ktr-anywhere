@@ -72,13 +72,13 @@ class FlinkStreamingTest {
         program.setup().forEach(env::executeSql);
         JobClient job = env.executeSql(program.statements().get(0).sql()).getJobClient().orElseThrow();
         try {
-            assertEquals(List.of(List.of("2", "B", "15.0", "Beta"), List.of("4", "A", "100.0", "Alpha"),
+            assertEquals(List.of(List.of("2", "B", "15.0", "Beta "), List.of("4", "A", "100.0", "Alpha"),
                     List.of("5", "Z", "20.0", "Other")), await(out, 3));
 
             Files.writeString(in.resolve("file2.csv"), "id,kind,amount\n6,B,50\n7,B,1\n8,Q,11\n");
             List<List<String>> rows = await(out, 5);
-            assertEquals(List.of(List.of("2", "B", "15.0", "Beta"), List.of("4", "A", "100.0", "Alpha"),
-                    List.of("5", "Z", "20.0", "Other"), List.of("6", "B", "50.0", "Beta"),
+            assertEquals(List.of(List.of("2", "B", "15.0", "Beta "), List.of("4", "A", "100.0", "Alpha"),
+                    List.of("5", "Z", "20.0", "Other"), List.of("6", "B", "50.0", "Beta "),
                     List.of("8", "Q", "11.0", "Other")), rows);
         } catch (AssertionError | Exception e) {
             fail("Streaming run failed: " + e, e);

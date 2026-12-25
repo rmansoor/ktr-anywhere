@@ -49,8 +49,16 @@ public sealed interface Node {
 
     enum JoinType { INNER, LEFT_OUTER, RIGHT_OUTER, FULL_OUTER }
 
-    /** A CSV column as read from the file. {@code format} is a date pattern for DATE columns, else null. */
-    record CsvField(String name, DataType type, String format, Trim trim) {
+    /**
+     * A CSV column as read from the file. {@code format} is Kettle's conversion mask: it reads a DATE column, and it
+     * stays on the field, so a text output writes the value with it. {@code length} and {@code precision} also stay on
+     * the field (see {@link Field}).
+     */
+    record CsvField(String name, DataType type, String format, Trim trim, Integer length, Integer precision) {
+        public CsvField(String name, DataType type, String format, Trim trim) {
+            this(name, type, format, trim, null, null);
+        }
+
         public CsvField {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(type, "type");
@@ -64,11 +72,17 @@ public sealed interface Node {
     }
 
     /** A calculated field. The result is cast to {@code type}. A {@code remove} field is dropped after the node. */
-    record Calc(String field, Expr expr, DataType type, boolean remove) {
+    /** One calculated field, with the length, precision and conversion mask Kettle gives it. */
+    record Calc(String field, Expr expr, DataType type, boolean remove, Integer length, Integer precision,
+                String mask) {
         public Calc {
             Objects.requireNonNull(field, "field");
             Objects.requireNonNull(expr, "expr");
             Objects.requireNonNull(type, "type");
+        }
+
+        public Calc(String field, Expr expr, DataType type, boolean remove) {
+            this(field, expr, type, remove, null, null, null);
         }
     }
 
@@ -286,8 +300,15 @@ public sealed interface Node {
      */
     @JsonTypeName("concat")
     record Concat(String id, String target, String separator, String enclosure, boolean enclosureForced,
-                  boolean enclosureFixDisabled, boolean fastDump, List<ConcatField> fields, boolean removeSelected)
-            implements Node {
+                  boolean enclosureFixDisabled, boolean fastDump, List<ConcatField> fields, boolean removeSelected,
+                  Integer targetLength) implements Node {
+        public Concat(String id, String target, String separator, String enclosure, boolean enclosureForced,
+                      boolean enclosureFixDisabled, boolean fastDump, List<ConcatField> fields,
+                      boolean removeSelected) {
+            this(id, target, separator, enclosure, enclosureForced, enclosureFixDisabled, fastDump, fields,
+                    removeSelected, null);
+        }
+
         public Concat {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(target, "target");
@@ -462,12 +483,42 @@ public sealed interface Node {
      */
     @JsonTypeName("textSink")
     record TextSink(String id, String path, String delimiter, String enclosure, boolean header,
-                    List<String> fields) implements Sink {
+                    List<String> fields, List<OutputField> options) implements Sink {
         public TextSink {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(path, "path");
             delimiter = delimiter == null || delimiter.isEmpty() ? "," : delimiter;
             fields = List.copyOf(fields);
+            options = options == null ? List.of() : List.copyOf(options);
+        }
+
+        public TextSink(String id, String path, String delimiter, String enclosure, boolean header,
+                        List<String> fields) {
+            this(id, path, delimiter, enclosure, header, fields, null);
+        }
+
+        /** The options of a listed field. A listed field without options has none, as an empty row in Spoon. */
+        public OutputField option(String name) {
+            return options.stream().filter(o -> o.name().equals(name)).findFirst()
+                    .orElse(new OutputField(name, null, null, null));
+        }
+    }
+
+    /**
+     * The options of a field listed in Kettle's Text File Output. Kettle uses them instead of the stream's: the length
+     * and precision always (an empty one is none), the format when it is not empty.
+     */
+    record OutputField(String name, String format, Integer length, Integer precision, String nullString) {
+        public OutputField {
+            Objects.requireNonNull(name, "name");
+            format = format == null || format.isEmpty() ? null : format;
+            length = length == null || length <= 0 ? null : length;
+            precision = precision == null || precision < 0 ? null : precision;
+            nullString = nullString == null || nullString.isEmpty() ? null : nullString;
+        }
+
+        public OutputField(String name, String format, Integer length, Integer precision) {
+            this(name, format, length, precision, null);
         }
     }
 }

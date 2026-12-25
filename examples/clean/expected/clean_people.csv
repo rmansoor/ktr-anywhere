@@ -1,6 +1,6 @@
 id;name;country;status;note;country_name;source;version
 1;ALICE;US;Active;first_note;United States;web;2
-2;BOB;DE;Inactive;n/a;Germany;web;2
-3;CAROL;FR;X;x_y_z;Other;web;2
-4;DAVE;;Active;_;Unknown;web;2
+2;BOB;DE;Inactive;n/a;Germany      ;web;2
+3;CAROL;FR;X;x_y_z;Other        ;web;2
+4;DAVE;;Active;_;Unknown      ;web;2
 5;EVE;US;;ok_ok;United States;web;2

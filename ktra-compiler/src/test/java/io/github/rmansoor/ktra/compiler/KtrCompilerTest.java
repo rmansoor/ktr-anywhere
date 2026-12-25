@@ -584,4 +584,61 @@ class KtrCompilerTest {
             }
         }
     }
+
+    private static Field field(Map<String, List<Field>> schemas, String node, String name) {
+        return schemas.get(node).stream().filter(f -> f.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    /** The metadata PDI 10.1 gives each field of examples/formats (seen with TransMeta.getStepFields and Pan). */
+    @Test
+    void fieldLengthsPrecisionsAndMasksFollowKettle() throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("formats/formats.ktr"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Map<String, List<Field>> sc = SchemaInference.infer(r.plan());
+        assertEquals(new Field("i_len", DataType.INTEGER, 5, 0, null), field(sc, "In", "i_len"));
+        assertEquals(new Field("i_mask", DataType.INTEGER, null, null, "#,##0"), field(sc, "In", "i_mask"));
+        assertEquals(new Field("n_len", DataType.NUMBER, 7, 2, null), field(sc, "In", "n_len"));
+        assertEquals(new Field("d_mask", DataType.DATE, null, null, "yyyy-MM-dd"), field(sc, "In", "d_mask"));
+        assertEquals(new Field("s_len", DataType.STRING, 6, null, null), field(sc, "In", "s_len"));
+        assertEquals(new Field("c_len", DataType.NUMBER, 8, 3, null), field(sc, "Calc", "c_len"));
+        assertEquals("#.0", field(sc, "Calc", "c_mask").mask());
+        assertEquals(13, field(sc, "Map", "country").length(), "Value Mapper: the longest result, United States");
+        assertEquals(255, field(sc, "Band", "band").length(), "Number Ranges: 255");
+        assertEquals(100, field(sc, "Upper", "s_upper").length(), "String Operations into a new field: 100");
+        assertNull(field(sc, "Rep", "s_rep").length(), "Replace in String into a new field: none");
+        assertEquals(new Field("k_num", DataType.NUMBER, 6, 1, null), field(sc, "Const", "k_num"));
+        assertEquals("000", field(sc, "Const", "k_fmt").mask());
+        assertEquals(4, field(sc, "Cat", "cat4").length());
+        assertEquals(6, field(sc, "Pick", "s_len2").length(), "a renamed field keeps its length");
+        assertEquals(new Field("n_rows", DataType.INTEGER), field(sc, "Group", "n_rows"), "counts: none");
+        assertEquals(new Field("sum_mask", DataType.INTEGER), field(sc, "Group", "sum_mask"), "sums: none");
+        assertEquals(new Field("min_len", DataType.NUMBER, 7, 2, null), field(sc, "Group", "min_len"));
+        assertEquals("#,##0", field(sc, "Group", "max_mask").mask(), "MAX copies the subject");
+        Node.TextSink listed = (Node.TextSink) r.plan().node("Listed");
+        assertEquals(new Node.OutputField("d_mask2", "yyyy/MM/dd", null, null), listed.option("d_mask2"));
+        assertEquals(new Node.OutputField("i_len", null, 5, 0), listed.option("i_len"));
+    }
+
+    private static List<Diagnostic> outputErrors(String body) {
+        String xml = "<transformation><order><hop><from>A</from><to>O</to><enabled>Y</enabled></hop></order>"
+                + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                + "<step><name>O</name><type>TextFileOutput</type>" + body + "</step></transformation>";
+        return compileXml(xml).diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
+    }
+
+    @Test
+    void textOutputOptionsThatChangeTheTextAreNamed() {
+        String body = "<file><name>/o</name></file><fields><field><name>k</name><type>Number</type>"
+                + "<decimal>,</decimal><group>.</group><trim_type>none</trim_type></field></fields>";
+        String errors = outputErrors(body).toString();
+        assertTrue(errors.contains("decimal symbol ','"), errors);
+        String trim = "<file><name>/o</name></file><fields><field><name>k</name><type>String</type>"
+                + "<trim_type>both</trim_type></field></fields>";
+        assertTrue(outputErrors(trim).toString().contains("trimming"), "trim");
+        String spoon = "<file><name>/o</name></file><fields><field><name>k</name><type>String</type>"
+                + "<decimal>.</decimal><group>,</group><currency>$</currency><trim_type>none</trim_type>"
+                + "<length>10</length><precision>-1</precision><nullif>n/a</nullif></field></fields>";
+        assertTrue(outputErrors(spoon).isEmpty(), "what Spoon's Get fields writes: " + outputErrors(spoon));
+    }
 }

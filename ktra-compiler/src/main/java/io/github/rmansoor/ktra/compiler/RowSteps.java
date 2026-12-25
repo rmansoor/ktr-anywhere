@@ -71,7 +71,10 @@ final class RowSteps {
                 ok = false;
                 continue;
             }
-            calcs.add(new Node.Calc(field, expr, type, Xml.yes(calc, "remove")));
+            // Kettle gives the result the length, precision and conversion mask of the calculation.
+            calcs.add(new Node.Calc(field, expr, type, Xml.yes(calc, "remove"),
+                    IoSteps.intOrNull(Xml.text(calc, "value_length")),
+                    IoSteps.intOrNull(Xml.text(calc, "value_precision")), c.text(calc, "conversion_mask")));
         }
         return ok ? new Node.Calculator(s.name(), calcs) : null;
     }

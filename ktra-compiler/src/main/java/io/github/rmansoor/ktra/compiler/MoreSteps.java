@@ -59,7 +59,10 @@ final class MoreSteps {
                 ok = false;
                 continue;
             }
-            calcs.add(new Node.Calc(name, new Expr.Lit(type, text), type, false));
+            // Kettle gives the constant the length, precision and format of its row.
+            calcs.add(new Node.Calc(name, new Expr.Lit(type, text), type, false,
+                    IoSteps.intOrNull(Xml.text(f, "length")), IoSteps.intOrNull(Xml.text(f, "precision")),
+                    type == DataType.STRING || type == DataType.BOOLEAN ? null : c.text(f, "format")));
         }
         return ok ? new Node.Calculator(s.name(), calcs) : null;
     }
@@ -360,6 +363,7 @@ final class MoreSteps {
         return new Node.Concat(s.name(), target, c.text(el, "separator", ""), c.text(el, "enclosure", ""),
                 Xml.yes(el, "enclosure_forced"), Xml.yes(el, "enclosure_fix_disabled"),
                 file != null && Xml.yes(file, "fast_dump"), fields,
-                own != null && Xml.yes(own, "removeSelectedFields"));
+                own != null && Xml.yes(own, "removeSelectedFields"),
+                own == null ? null : IoSteps.intOrNull(Xml.text(own, "targetFieldLength")));
     }
 }

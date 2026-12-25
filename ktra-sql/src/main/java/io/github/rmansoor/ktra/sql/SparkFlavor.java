@@ -90,6 +90,17 @@ final class SparkFlavor implements Flavor {
     }
 
     @Override
+    public String formatDate(String col, String mask) {
+        return "date_format(" + col + ", " + str(mask) + ")";
+    }
+
+    /** Spark's format_number takes a DecimalFormat pattern and gives what DecimalFormat gives (SparkNumberFormatTest). */
+    @Override
+    public String formatNumber(String col, DataType type, String pattern) {
+        return "format_number(" + col + ", " + str(pattern) + ")";
+    }
+
+    @Override
     public String toTimestamp(String text, String javaPattern) {
         return "to_timestamp(" + text + ", " + str(javaPattern) + ")";
     }
@@ -171,6 +182,9 @@ final class SparkFlavor implements Flavor {
         }
         opts.add("emptyValue ''");
         opts.add("nullValue ''");
+        // Spark trims spaces at both ends when it writes CSV; Kettle keeps them (a padded field ends in spaces).
+        opts.add("ignoreLeadingWhiteSpace 'false'");
+        opts.add("ignoreTrailingWhiteSpace 'false'");
         return "INSERT OVERWRITE DIRECTORY " + str(sink.path()) + " USING csv OPTIONS ("
                 + String.join(", ", opts) + ")\n"
                 + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")

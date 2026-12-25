@@ -34,7 +34,7 @@ public final class SchemaInference {
             case Node.CsvSource s -> {
                 List<Field> fields = new ArrayList<>();
                 for (Node.CsvField f : s.fields()) {
-                    fields.add(new Field(f.name(), f.type()));
+                    fields.add(new Field(f.name(), f.type(), f.length(), f.precision(), f.format()));
                 }
                 requireDistinct(node.id(), fields);
                 return fields;
@@ -110,7 +110,7 @@ public final class SchemaInference {
                         throw new PlanException(node.id() + ": the field '" + calc.field() + "' already exists. "
                                 + "Kettle would rename the result to '" + calc.field() + "_1'. Use a new name");
                     }
-                    cur.add(new Field(calc.field(), calc.type()));
+                    cur.add(new Field(calc.field(), calc.type(), calc.length(), calc.precision(), calc.mask()));
                 }
                 List<String> drop = c.calcs().stream().filter(Node.Calc::remove).map(Node.Calc::field).toList();
                 cur.removeIf(f -> drop.contains(f.name()));
@@ -130,7 +130,11 @@ public final class SchemaInference {
                     res.add(find(in, name, node.id()));
                 }
                 for (Node.Agg a : g.aggs()) {
-                    res.add(new Field(a.name(), aggType(a, in, node.id())));
+                    DataType t = aggType(a, in, node.id());
+                    // As Kettle's Group By runs: MIN and MAX copy the subject's metadata; sums, averages and counts
+                    // have none (checked with PDI 10.1, examples/formats).
+                    boolean copies = a.fn() == Node.AggFn.MIN || a.fn() == Node.AggFn.MAX;
+                    res.add(copies ? find(in, a.subject(), node.id()).named(a.name()) : new Field(a.name(), t));
                 }
                 requireDistinct(node.id(), res);
                 return res;
@@ -207,7 +211,7 @@ public final class SchemaInference {
                     throw new PlanException(node.id() + ": the field '" + cc.target() + "' already exists. Kettle "
                             + "would rename it to '" + cc.target() + "_1'. Use a new name");
                 }
-                res.add(new Field(cc.target(), DataType.STRING));
+                res.add(new Field(cc.target(), DataType.STRING, cc.targetLength(), null, null));
                 return res;
             }
             case Node.Distinct d -> {
@@ -224,7 +228,11 @@ public final class SchemaInference {
             case Node.Append a -> {
                 List<Field> head = input(plan, node, Edge.HEAD, done);
                 List<Field> tail = input(plan, node, Edge.TAIL, done);
-                if (!head.equals(tail)) {
+                boolean same = head.size() == tail.size();
+                for (int i = 0; same && i < head.size(); i++) {
+                    same = head.get(i).sameLayout(tail.get(i));
+                }
+                if (!same) {
                     throw new PlanException(node.id() + ": both inputs must have the same fields in the same "
                             + "order and with the same types. Head: " + head + ", tail: " + tail);
                 }
@@ -249,7 +257,7 @@ public final class SchemaInference {
             for (Node.Selection sel : s.selections()) {
                 Field f = find(in, sel.name(), s.id());
                 selected.add(sel.name());
-                res.add(new Field(sel.outputName(), f.type()));
+                res.add(f.named(sel.outputName()));
             }
             if (s.keepUnspecified()) {
                 TreeSet<String> extra = new TreeSet<>();
@@ -300,11 +308,34 @@ public final class SchemaInference {
                     throw new PlanException(r.id() + ": the field '" + op.target() + "' already exists. Kettle "
                             + "would rename the result to '" + op.target() + "_1'. Use a new name");
                 }
-                appended.add(new Field(op.target(), DataType.STRING));
+                appended.add(targetField(op));
             }
         }
         res.addAll(appended);
         return res;
+    }
+
+    /**
+     * The new field a rewrite writes to, with the length Kettle gives it: Value Mapper the longest result or default,
+     * String Operations 100, Number Ranges 255, Replace in String none.
+     */
+    private static Field targetField(Node.RewriteOp op) {
+        Integer length = switch (op) {
+            case Node.MapValues m -> {
+                int max = m.nonMatchDefault() == null ? -1 : m.nonMatchDefault().length();
+                for (Node.ValueMapping v : m.mappings()) {
+                    if (v.result() != null) {
+                        max = Math.max(max, v.result().length());
+                    }
+                }
+                yield max;
+            }
+            case Node.StringFn s -> 100;
+            case Node.NumberRange n -> 255;
+            case Node.ReplaceText t -> null;
+            case Node.FillNull n -> null;
+        };
+        return new Field(op.target(), DataType.STRING, length, null, null);
     }
 
     private static DataType aggType(Node.Agg a, List<Field> in, String nodeId) {

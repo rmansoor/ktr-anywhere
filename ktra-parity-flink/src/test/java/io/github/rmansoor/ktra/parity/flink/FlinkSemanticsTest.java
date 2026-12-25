@@ -158,4 +158,90 @@ class FlinkSemanticsTest {
         execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(source, sink), List.of(Edge.of("in", "out"))));
         assertEquals(List.of("1,3,3", "2,,3"), lines(dir.resolve("out")));
     }
+
+    private static final List<String> PATTERNS = List.of(" 00000.00;-00000.00", "0.000", "#,##0", "#.0",
+            "####0.0#########", " 00000;-00000", "#,##0.00", "0", "#", "00000.", " 000.00;-000.00", "#,##0.0#");
+
+    /**
+     * Flink has no DecimalFormat, so ktra writes the common patterns out in SQL. Each value and pattern is compared
+     * with java.text.DecimalFormat, which Kettle uses: half-even rounding. Integers and big numbers match exactly. A
+     * number (a double) is rounded on its decimal text, because Flink's DOUBLE arithmetic gives 267.5 for 2.675 * 100
+     * where Java gives 267.49999999999997; see {@link #aNumberOnATieIsRoundedOnItsDecimalText}.
+     */
+    private void numbersAreFormattedAsDecimalFormatFormatsThem(Path dir, DataType type, List<String> values)
+            throws IOException {
+        Files.createDirectories(dir);
+        StringBuilder csv = new StringBuilder("id");
+        List<Node.CsvField> fields = new ArrayList<>(List.of(new Node.CsvField("id", DataType.INTEGER, null,
+                Node.Trim.NONE)));
+        List<Node.OutputField> options = new ArrayList<>(List.of(new Node.OutputField("id", null, null, null)));
+        for (int p = 0; p < PATTERNS.size(); p++) {
+            csv.append(",p").append(p);
+            fields.add(new Node.CsvField("p" + p, type, null, Node.Trim.NONE));
+            options.add(new Node.OutputField("p" + p, PATTERNS.get(p), null, null));
+        }
+        csv.append('\n');
+        for (int r = 0; r < values.size(); r++) {
+            csv.append(r);
+            for (int p = 0; p < PATTERNS.size(); p++) {
+                csv.append(',').append(values.get(r));
+            }
+            csv.append('\n');
+        }
+        Files.writeString(dir.resolve("in.csv"), csv);
+        Node.CsvSource source = new Node.CsvSource("in", dir.resolve("in.csv").toString(), ",", "\"", true, fields);
+        List<String> names = options.stream().map(Node.OutputField::name).toList();
+        Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ";", "\"", false, names, options);
+        execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(source, sink), List.of(Edge.of("in", "out"))));
+        List<String> mismatches = new ArrayList<>();
+        for (String line : lines(dir.resolve("out"))) {
+            List<String> cells = FlinkExamplesParityTest.fields(line);
+            String value = values.get(Integer.parseInt(cells.get(0)));
+            for (int p = 0; p < PATTERNS.size(); p++) {
+                java.text.DecimalFormat df = new java.text.DecimalFormat(PATTERNS.get(p));
+                String want = switch (type) {
+                    case INTEGER -> df.format(Long.parseLong(value));
+                    case BIGNUMBER -> df.format(new java.math.BigDecimal(value));
+                    default -> df.format(new java.math.BigDecimal(Double.toString(Double.parseDouble(value))));
+                };
+                if (!want.equals(cells.get(p + 1))) {
+                    mismatches.add(value + " with [" + PATTERNS.get(p) + "]: DecimalFormat '" + want + "', Flink '"
+                            + cells.get(p + 1) + "'");
+                }
+            }
+        }
+        assertEquals(List.of(), mismatches);
+    }
+
+    @Test
+    void numbersAreFormattedAsKettleFormatsThem(@TempDir Path dir) throws IOException {
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir, DataType.NUMBER, List.of("2.675", "0.125", "0.375",
+                "-0.0005", "1.005", "15.5", "-7.25", "1234567.891", "0.285", "1.115", "2.5", "0", "1e-7",
+                "123456789012.5", "0.5", "1.5", "-2.5", "999.995", "0.045", "100", "-0.4", "7.125"));
+    }
+
+    /**
+     * The one known difference from Kettle on Flink: a number whose decimal text ends exactly on the rounding tie.
+     * Kettle rounds the binary value of 2.675, which is a little below 2.675, and writes 2.67. Flink writes 2.68. A value
+     * that is exactly a tie in binary (0.125, 2.5) is the same on both.
+     */
+    @Test
+    void aNumberOnATieIsRoundedOnItsDecimalText() {
+        assertEquals("2.67", new java.text.DecimalFormat("0.00").format(2.675), "Kettle");
+        assertEquals("2.68", new java.text.DecimalFormat("0.00").format(new java.math.BigDecimal("2.675")), "Flink");
+        assertEquals(new java.text.DecimalFormat("0.00").format(0.125),
+                new java.text.DecimalFormat("0.00").format(new java.math.BigDecimal("0.125")));
+    }
+
+    @Test
+    void integersAreFormattedAsKettleFormatsThem(@TempDir Path dir) throws IOException {
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir, DataType.INTEGER, List.of("42", "-7", "100000", "0",
+                "9007199254740993", "-9007199254740993", "1234567"));
+    }
+
+    @Test
+    void bigNumbersAreFormattedAsKettleFormatsThem(@TempDir Path dir) throws IOException {
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir, DataType.BIGNUMBER, List.of("2.675", "0.125", "-0.0005",
+                "12345678901234567.125", "0", "-7.25", "0.005"));
+    }
 }

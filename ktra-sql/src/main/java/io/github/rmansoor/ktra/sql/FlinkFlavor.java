@@ -127,6 +127,83 @@ final class FlinkFlavor implements Flavor {
 
     /** A pattern without a time part has to be read as a date, then widened to a timestamp. */
     @Override
+    public String formatDate(String col, String mask) {
+        // DATE_FORMAT takes a SimpleDateFormat pattern, as Kettle does.
+        return "DATE_FORMAT(" + col + ", " + str(mask) + ")";
+    }
+
+    /**
+     * Flink SQL has no DecimalFormat, so the common patterns are written out: digits, grouping, decimals, a negative
+     * subpattern, text around the number. The value is rounded half-even, as DecimalFormat does; a number is scaled
+     * as a DOUBLE, a big number as a DECIMAL. FlinkSemanticsTest compares the result with DecimalFormat.
+     */
+    @Override
+    public String formatNumber(String col, DataType type, String pattern) {
+        DecimalPattern p = DecimalPattern.parse(pattern);
+        if (p == null) {
+            throw new io.github.rmansoor.ktra.ir.PlanException("The number format '" + pattern + "' is not supported "
+                    + "on Flink. Supported: digits (0 and #), grouping (,), decimals (.), a negative subpattern (;) and "
+                    + "plain text around the number");
+        }
+        String digits;
+        if (type == DataType.INTEGER) {
+            // An integer has no decimals of its own: the decimals the pattern asks for are zeros.
+            digits = "CAST(ABS(" + col + ") AS STRING)" + (p.maxFrac() == 0 ? "" : " || '" + "0".repeat(p.maxFrac())
+                    + "'");
+        } else if (type == DataType.BIGNUMBER) {
+            // Exact decimal arithmetic: half-up ROUND, except an exact tie whose last kept digit is even stays.
+            int m = p.maxFrac();
+            String a = "ABS(" + col + ")";
+            String t = "TRUNCATE(" + a + ", " + m + ")";
+            String tText = "CAST(CAST(" + t + " AS DECIMAL(38, " + m + ")) AS STRING)";
+            String half = "CAST('0." + "0".repeat(m) + "5' AS DECIMAL(38, " + (m + 1) + "))";
+            String rounded = "CASE WHEN " + a + " - " + t + " = " + half + " AND SUBSTRING(" + tText + " FROM CHAR_LENGTH("
+                    + tText + ")) IN ('0', '2', '4', '6', '8') THEN " + t + " ELSE ROUND(" + a + ", " + m + ") END";
+            digits = "REPLACE(CAST(CAST(" + rounded + " AS DECIMAL(38, " + m + ")) AS STRING), '.', '')";
+        } else {
+            // A double is scaled as a double, which keeps the binary value DecimalFormat rounds (2.675 is below
+            // 2.675 in binary, so it gives 2.67). A cast to DECIMAL would round its decimal text instead.
+            String scale = "1" + "0".repeat(p.maxFrac());
+            String scaled = "(ABS(CAST(" + col + " AS DOUBLE)) * " + scale + ".0E0)";
+            String fl = "FLOOR(" + scaled + ")";
+            String rest = "(" + scaled + " - " + fl + ")";
+            String rounded = "CASE WHEN " + rest + " > 0.5 THEN " + fl + " + 1 WHEN " + rest + " < 0.5 THEN " + fl
+                    + " WHEN MOD(CAST(" + fl + " AS DECIMAL(38,0)), 2) = 0 THEN " + fl + " ELSE " + fl + " + 1 END";
+            digits = "CAST(CAST(" + rounded + " AS DECIMAL(38,0)) AS STRING)";
+        }
+        // All digits, at least one more than the decimals: the last maxFrac are the decimals.
+        String all = p.maxFrac() == 0 ? digits
+                : "CASE WHEN CHAR_LENGTH(" + digits + ") <= " + p.maxFrac() + " THEN LPAD(" + digits + ", "
+                + (p.maxFrac() + 1) + ", '0') ELSE " + digits + " END";
+        String intDigits = p.maxFrac() == 0 ? all
+                : "SUBSTRING(" + all + " FROM 1 FOR CHAR_LENGTH(" + all + ") - " + p.maxFrac() + ")";
+        String trimmed = "REGEXP_REPLACE(" + intDigits + ", '^0+', '')";
+        String intText = p.minInt() == 0 ? trimmed
+                : "CASE WHEN CHAR_LENGTH(" + trimmed + ") < " + p.minInt() + " THEN LPAD(" + trimmed + ", "
+                + p.minInt() + ", '0') ELSE " + trimmed + " END";
+        if (p.grouping() > 0) {
+            // A comma at each place with a digit before it and groups of digits after it; no group reference,
+            // which Flink's REGEXP_REPLACE does not take.
+            intText = "REGEXP_REPLACE(" + intText + ", '(?<=\\d)(?=(\\d{" + p.grouping() + "})+$)', ',')";
+        }
+        String fracText = "''";
+        if (p.maxFrac() > 0) {
+            String frac = "SUBSTRING(" + all + " FROM CHAR_LENGTH(" + all + ") - " + (p.maxFrac() - 1) + ")";
+            int optional = p.maxFrac() - p.minFrac();
+            fracText = optional == 0 ? frac : "REGEXP_REPLACE(" + frac + ", '0{0," + optional + "}$', '')";
+        }
+        String point = p.pointAlways() ? "'.'"
+                : "CASE WHEN " + fracText + " = '' THEN '' ELSE '.' END";
+        // DecimalFormat writes 0 when there are no digits at all, such as 0 with the pattern #.
+        String number = p.pointAlways() ? intText + " || " + point + " || " + fracText
+                : "CASE WHEN " + intText + " = '' AND " + fracText + " = '' THEN '0' ELSE " + intText + " || " + point
+                + " || " + fracText + " END";
+        return "CASE WHEN " + col + " IS NULL THEN NULL WHEN " + col + " < 0 THEN " + str(p.negativePrefix())
+                + " || " + number + " || " + str(p.suffix()) + " ELSE " + str(p.positivePrefix()) + " || " + number
+                + " || " + str(p.suffix()) + " END";
+    }
+
+    @Override
     public String toTimestamp(String text, String javaPattern) {
         boolean hasTime = javaPattern.contains("H") || javaPattern.contains("h");
         return hasTime ? "TO_TIMESTAMP(" + text + ", " + str(javaPattern) + ")"
@@ -289,7 +366,7 @@ final class FlinkFlavor implements Flavor {
         }
         String table = Sql.q("sink_" + sinkName);
         String cols = SinkSql.columns(sink, inSchema).stream()
-                .map(n -> Sql.q(n) + " " + type(SinkSql.writtenType(SinkSql.field(inSchema, n).type())))
+                .map(n -> Sql.q(n) + " " + type(SinkSql.writtenType(sink, inSchema, n)))
                 .collect(Collectors.joining(", "));
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
                 + str(sink.path()) + ", " + csvOptions(sink.delimiter(), sink.enclosure())

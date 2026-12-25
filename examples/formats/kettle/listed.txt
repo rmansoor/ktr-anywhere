@@ -1,0 +1,5 @@
+id;i_len;i_mask;n_plain;n_len;n_mask;d_mask;d_mask2;s_len;s_plain;country;b_plain;b_len;c_len
+1; 00042;1,234,567;15.5; 00015.50;2.500;2024-03-21;2024/03/21;Ann   ;DE  ;Germany;Y;true; 00015.500
+2;-00007;-1,234;-7.25;-00007.25;-0.000;1999-12-31;1999/12/31;Christ;US  ;United States;N;false;-00014.500
+3;;;;;;;;      ;    ;;;;
+4; 100000;0;1234567.891; 1234567.89;1000.000;2000-02-29;2000/02/29;Bo    ;XX  ;Other;Y;false; 4938271.564

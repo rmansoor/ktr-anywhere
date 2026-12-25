@@ -23,23 +23,31 @@ final class SinkSql {
         return schema.stream().filter(x -> x.name().equals(name)).findFirst().orElseThrow();
     }
 
+    /** How a column is written: with the stream's metadata, or with the options of the listed field. */
+    static ValueText.Meta meta(Node.TextSink sink, List<Field> inSchema, String name) {
+        Field fld = field(inSchema, name);
+        return sink.fields().isEmpty() ? ValueText.Meta.stream(fld) : ValueText.Meta.listed(fld, sink.option(name));
+    }
+
     /**
-     * The SELECT list. Dates, booleans and numbers are rendered as Kettle renders them, so those columns become text. All columns are read from the alias {@code s}.
+     * The SELECT list. Values are rendered as Kettle renders them, with the field's length, precision and mask, so
+     * those columns become text. All columns are read from the alias {@code s}.
      */
     static List<String> selectList(Node.TextSink sink, List<Field> inSchema, Flavor f) {
         List<String> select = new ArrayList<>();
         for (String name : columns(sink, inSchema)) {
             String col = "s." + Sql.q(name);
-            DataType type = field(inSchema, name).type();
-            String expr = ValueText.needsRendering(type) ? ValueText.of(col, type, f) : col;
+            ValueText.Meta m = meta(sink, inSchema, name);
+            String expr = ValueText.needsRendering(m) ? ValueText.of(col, m, f) : col;
             select.add(expr + " AS " + Sql.q(name));
         }
         return select;
     }
 
-    /** The type a column has in the written text table: dates, booleans and numbers are already text. */
-    static DataType writtenType(DataType t) {
-        return ValueText.needsRendering(t) ? DataType.STRING : t;
+    /** The type a column has in the written text table: a rendered column is already text. */
+    static DataType writtenType(Node.TextSink sink, List<Field> inSchema, String name) {
+        ValueText.Meta m = meta(sink, inSchema, name);
+        return ValueText.needsRendering(m) ? DataType.STRING : m.type();
     }
 
     static String orderBy(List<Node.SortKey> order, List<Field> schema) {

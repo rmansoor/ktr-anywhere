@@ -1,0 +1,2 @@
+n_rows;sum_len;max_mask;sum_mask;min_len;sum_ilen
+4;1234576.141;1,234,567;1233333;-00007.25;100035

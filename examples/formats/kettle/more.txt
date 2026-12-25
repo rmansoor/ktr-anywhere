@@ -1,0 +1,5 @@
+id;s_len2;ctry;k_len;k_num;k_fmt;k_plain;s_rep;cat4
+1;Ann   ;Germany      ;ab   ; 00002.2;007;z;dE;1-DE
+2;Christ;United States;ab   ; 00002.2;007;z;US;2-US
+3;;;ab   ; 00002.2;007;z;;3-  
+4;Bo    ;Other        ;ab   ; 00002.2;007;z;XX;4-XX

@@ -23,7 +23,7 @@ Early. What works today, and how it was checked:
 | Flink streaming | works for row-by-row transformations | a streaming job on a real local Flink cluster read a file at start and a second one added while it ran, committed the right rows, and was listed and stopped with `ktra jobs` and `ktra stop`. The same flow runs in CI on a local Flink, three out of three times. Restart from a savepoint, and recovery after a TaskManager crash, were tested on a real cluster with no row lost or written twice (`scripts/flink-restart-test.sh`, not part of CI because it needs a Flink install) |
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Spoon plugin for PDI 10.1 (run from the Run dialog) | works below the user interface | unit tests with PDI 10.1's own classes. An integration test loads the packaged plugin into a real PDI 10.1 environment next to all of PDI's plugins, fires Spoon's run extension point with Spoon's own run configuration handler, and the run went to Databricks serverless with output equal to the expected file. **Not tested: the menu item, the targets dialog and the progress window. They need a person to click through Spoon once** |
-| Real Kettle comparison | partly matches | `scripts/kettle-goldens.sh` ran the orders, join, clean, route and concat examples in real PDI 10.1 (Pan), and its output is in `examples/*/kettle`. The parity tests compare ktra with it. 5 of the 9 outputs match (join with the same rows in another order). The other 4 differ only because ktra does not carry Kettle's field length and date format yet: Kettle pads strings to their field length and writes dates with the input field's format (CWDI-429). Those 4 are compared with hand-written files that equal Kettle's output apart from that |
+| Real Kettle comparison | matches | `scripts/kettle-goldens.sh` runs the orders, join, clean, route, concat and formats examples in real PDI 10.1 (Pan), and its output is in `examples/*/kettle`. The parity tests compare ktra with all 13 outputs on local Spark and Flink (join and route as sorted rows). `formats` covers field lengths, precisions and masks |
 
 ## Quick start
 
@@ -295,9 +295,26 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Comparisons: NULL is the smallest value and NULL equals NULL. A filter such as `qty > 0` therefore keeps or
   drops NULL rows the way Kettle does, not the way SQL does.
 - Arithmetic takes the type of the left operand, and integer division truncates.
-- Text output writes dates as `yyyy/MM/dd HH:mm:ss.SSS` and booleans as `Y` and `N`. Numbers use Kettle's default mask:
-  at least one and at most 10 decimals, never scientific, so 1e7 is `10000000.0`. This assumes a locale with a point as the
-  decimal separator. A number beyond 28 integer digits, or an infinity, fails the run.
+- Text output (Text File Output and Concat Fields) writes each value with its field's metadata, as Kettle does. The
+  rules were checked against PDI 10.1 with `examples/formats`:
+  - A field keeps the length, precision and mask (format) of the step that made it. CSV and Text File Input take them
+    from the field list, Calculator and Add Constants from their rows. Value Mapper gives its new field the length of
+    its longest value, Number Ranges 255, String Operations 100. Min and max copy the subject field; sums, averages and
+    counts have none. A renamed field keeps them.
+  - A listed field in the output step uses its own length and precision (an empty one is none), and its own format
+    when it has one. With no fields listed, the stream's metadata applies.
+  - Strings are padded with spaces, or cut, to the length. A NULL is empty, the field's "null if" text, or, for a
+    listed string field with a length, spaces.
+  - Numbers with a mask are written with it (a DecimalFormat pattern, rounded half-even). Without a mask but with a
+    length, with the pattern Kettle builds: `42` with length 5 is ` 00042`, `15.5` with length 7 and precision 2 is
+    ` 00015.50`. Without either: plain digits for an integer, and at least one and at most 10 decimals for a number,
+    never scientific (`1e7` is `10000000.0`).
+  - Dates with the mask, else `yyyy/MM/dd HH:mm:ss.SSS`. Booleans `Y`/`N`, or `true`/`false` with a length of 3 or more.
+  - On Spark this uses `format_number`, which gives what DecimalFormat gives. Flink SQL has no such function, so ktra
+    writes common patterns out (digits, grouping, decimals, a negative subpattern, text around the number) and
+    refuses other masks by name. On Flink a number (double) is rounded on its decimal text: `2.675` with two decimals
+    is `2.68` on Flink and `2.67` in Kettle, which rounds the binary value. Integers and big numbers are exact.
+  - Number rules assume a point as the decimal separator. Other decimal or grouping symbols in the output are refused.
 - A sort followed only by row-wise steps keeps its order in the output. After a join the order is lost, and `ktra`
   warns.
 
@@ -322,8 +339,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Roadmap
 
-1. Field length and date format, so that all example outputs match real Kettle (CWDI-429). Empty lines in a CSV
-   file on Flink (CWDI-428).
+1. Empty lines in a CSV file on Flink (CWDI-428). Exact number rounding on Flink for decimal-text ties.
 2. Streaming, next: windows for Group By, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).

@@ -32,7 +32,11 @@ final class ConcatSql {
             Field field = used.get(i);
             String nullText = c.fields().isEmpty() || c.fields().get(i).nullString() == null ? ""
                     : c.fields().get(i).nullString();
-            pieces.add(c.fastDump() ? fastPiece(c, field, nullText, f) : piece(c, field, nullText, f));
+            // As in Text File Output: listed fields use their own options (ktra allows none, so no length and the
+            // stream's mask); with no fields listed, the stream's metadata applies.
+            ValueText.Meta m = c.fields().isEmpty() ? ValueText.Meta.stream(field)
+                    : ValueText.Meta.listed(field, new Node.OutputField(field.name(), null, null, null));
+            pieces.add(c.fastDump() ? fastPiece(c, field, nullText, f) : piece(c, field, m, nullText, f));
         }
         String sep = f.str(c.separator());
         String joined = pieces.size() == 1 ? pieces.get(0)
@@ -60,9 +64,8 @@ final class ConcatSql {
     }
 
     /** Formatted value, enclosed as Text File Output encloses it. */
-    private static String piece(Node.Concat c, Field field, String nullText, Flavor f) {
-        DataType t = field.type();
-        String s = "COALESCE(" + ValueText.of(Sql.q(field.name()), t, f) + ", " + f.str(nullText) + ")";
+    private static String piece(Node.Concat c, Field field, ValueText.Meta m, String nullText, Flavor f) {
+        String s = "COALESCE(" + ValueText.of(Sql.q(field.name()), m, f) + ", " + f.str(nullText) + ")";
         String enc = c.enclosure();
         if (enc.isEmpty()) {
             return s;

@@ -66,7 +66,9 @@ final class IoSteps {
                 }
             }
             if (type != DataType.DATE && !Xml.isBlank(format) && type != DataType.STRING) {
-                c.warn(s.name(), "Field '" + name + "': number format '" + format + "' is ignored");
+                c.warn(s.name(), "Field '" + name + "': the number format '" + format + "' is not used to read "
+                        + "the file: numbers are read as plain digits with a point. It is used, as in Kettle, when the "
+                        + "value is written as text");
             }
             if (type == DataType.DATE && Xml.isBlank(format)) {
                 format = "yyyy/MM/dd HH:mm:ss.SSS";
@@ -76,8 +78,10 @@ final class IoSteps {
                 c.error(s.name(), "Field '" + name + "': 'Null if' and 'Default' are not supported");
                 ok = false;
             }
-            fields.add(new Node.CsvField(name, type, type == DataType.DATE ? format : null,
-                    trim(Xml.text(f, "trim_type", "none"))));
+            // Kettle keeps the format, length and precision on the field; a text output uses them.
+            String mask = type == DataType.STRING || type == DataType.BOOLEAN ? null : format;
+            fields.add(new Node.CsvField(name, type, mask, trim(Xml.text(f, "trim_type", "none")),
+                    intOrNull(Xml.text(f, "length")), intOrNull(Xml.text(f, "precision"))));
         }
         if (fields.isEmpty()) {
             c.error(s.name(), "The field list is empty. Press 'Get fields' in Spoon and save");
@@ -225,14 +229,48 @@ final class IoSteps {
             c.warn(s.name(), "Line ending 'DOS' is ignored. Lines end with LF");
         }
         List<String> fields = new ArrayList<>();
+        List<Node.OutputField> options = new ArrayList<>();
         for (Element f : Xml.children(Xml.child(el, "fields"), "field")) {
-            fields.add(Xml.text(f, "name", "").trim());
+            String name = Xml.text(f, "name", "").trim();
+            fields.add(name);
+            String format = c.text(f, "format");
+            // Spoon's "Get fields" writes the default symbols; others change how numbers look and are not supported.
+            String dec = Xml.text(f, "decimal", "").trim();
+            String group = Xml.text(f, "group", "").trim();
+            if (!dec.isEmpty() && !dec.equals(".") || !group.isEmpty() && !group.equals(",")) {
+                c.error(s.name(), "Field '" + name + "': the decimal symbol '" + dec + "' and grouping symbol '"
+                        + group + "' are not supported. Use . and , (or leave them empty)");
+                ok = false;
+            }
+            if (format != null && format.contains("\u00a4")) {
+                c.error(s.name(), "Field '" + name + "': a currency sign in the format is not supported");
+                ok = false;
+            }
+            if (!Xml.text(f, "trim_type", "none").trim().equalsIgnoreCase("none")) {
+                c.error(s.name(), "Field '" + name + "': trimming in the output is not supported");
+                ok = false;
+            }
+            options.add(new Node.OutputField(name, format, intOrNull(Xml.text(f, "length")),
+                    intOrNull(Xml.text(f, "precision")), c.text(f, "nullif")));
         }
         if (!ok) {
             return null;
         }
         c.info(s.name(), "The output is written as a directory of part files at '" + path + "', not as one file");
         return new Node.TextSink(s.name(), path, c.text(el, "separator", ","), c.text(el, "enclosure", "\""),
-                Xml.yes(el, "header"), fields);
+                Xml.yes(el, "header"), fields, options);
+    }
+
+    /** A Kettle length or precision: a number, or null when it is empty, not a number or negative. */
+    static Integer intOrNull(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            int v = Integer.parseInt(text.trim());
+            return v < 0 ? null : v;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

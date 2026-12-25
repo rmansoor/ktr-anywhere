@@ -1,4 +1,4 @@
 id|line|fast
-1|1;Ann;Lee;15.0;Y;2024/01/15 00:00:00.000;plain|Ann-Lee-true
-2|2;Bob;"O""Neil";7.5;N;2023/12/31 00:00:00.000;"a;b"|Bob-O"Neil-false
-3|3;Cy;?;0.25;Y;2024/02/29 00:00:00.000;|Cy--true
+1|1;Ann;Lee;15.0;Y;2024-01-15;plain|Ann-Lee-true
+2|2;Bob;"O""Neil";7.5;N;2023-12-31;"a;b"|Bob-O"Neil-false
+3|3;Cy;?;0.25;Y;2024-02-29;|Cy--true

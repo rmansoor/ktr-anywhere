@@ -34,6 +34,15 @@ interface Flavor {
 
     String toTimestamp(String text, String javaPattern);
 
+    /** Text of a date or timestamp column with a mask that {@link ValueText#checkDateMask} accepted. */
+    String formatDate(String col, String mask);
+
+    /**
+     * Text of a numeric column with a java.text.DecimalFormat pattern, as Kettle writes it: half-even rounding of the
+     * exact value, default symbols.
+     */
+    String formatNumber(String col, io.github.rmansoor.ktra.ir.DataType type, String pattern);
+
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 
