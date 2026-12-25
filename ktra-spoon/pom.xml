@@ -24,6 +24,11 @@
     <!-- Any platform's SWT jar works for compiling. Linux: libswt/linux/x86_64/swt.jar, Windows: libswt/win64/swt.jar -->
     <swt.jar.path>${pdi.home}/libswt/osx64/swt.jar</swt.jar.path>
     <pdi.lib>${pdi.home}/lib</pdi.lib>
+    <!-- Versions of libraries inside the PDI install. Override them with -D for another PDI 10.1 build. -->
+    <pdi.jackson.version>2.18.11</pdi.jackson.version>
+    <pdi.jface.jar>org.eclipse.jface-3.31.0.jar</pdi.jface.jar>
+    <pdi.commands.jar>org.eclipse.core.commands-3.11.100.jar</pdi.commands.jar>
+    <pdi.equinox.jar>org.eclipse.equinox.common-3.18.100.jar</pdi.equinox.jar>
   </properties>
 
   <dependencies>
@@ -94,35 +99,35 @@
       <artifactId>jface</artifactId>
       <version>${pdi.version}</version>
       <scope>system</scope>
-      <systemPath>${pdi.lib}/org.eclipse.jface-3.31.0.jar</systemPath>
+      <systemPath>${pdi.lib}/${pdi.jface.jar}</systemPath>
     </dependency>
     <dependency>
       <groupId>pdi</groupId>
       <artifactId>eclipse-core-commands</artifactId>
       <version>${pdi.version}</version>
       <scope>system</scope>
-      <systemPath>${pdi.lib}/org.eclipse.core.commands-3.11.100.jar</systemPath>
+      <systemPath>${pdi.lib}/${pdi.commands.jar}</systemPath>
     </dependency>
     <dependency>
       <groupId>pdi</groupId>
       <artifactId>eclipse-equinox-common</artifactId>
       <version>${pdi.version}</version>
       <scope>system</scope>
-      <systemPath>${pdi.lib}/org.eclipse.equinox.common-3.18.100.jar</systemPath>
+      <systemPath>${pdi.lib}/${pdi.equinox.jar}</systemPath>
     </dependency>
     <dependency>
       <groupId>pdi</groupId>
       <artifactId>jackson-databind</artifactId>
       <version>${pdi.version}</version>
       <scope>system</scope>
-      <systemPath>${pdi.lib}/jackson-databind-2.18.11.jar</systemPath>
+      <systemPath>${pdi.lib}/jackson-databind-${pdi.jackson.version}.jar</systemPath>
     </dependency>
     <dependency>
       <groupId>pdi</groupId>
       <artifactId>jackson-core</artifactId>
       <version>${pdi.version}</version>
       <scope>system</scope>
-      <systemPath>${pdi.lib}/jackson-core-2.18.11.jar</systemPath>
+      <systemPath>${pdi.lib}/jackson-core-${pdi.jackson.version}.jar</systemPath>
     </dependency>
     <!-- Tests read the plugin's entries with Spoon's own run configuration class. Not part of the plugin. -->
     <dependency>

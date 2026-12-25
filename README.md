@@ -27,6 +27,8 @@ Early. What works today, and how it was checked:
 
 ## Quick start
 
+Step by step, including Databricks and Spoon: [docs/try-it.md](docs/try-it.md).
+
 Needs Java 21 and Maven.
 
 ```

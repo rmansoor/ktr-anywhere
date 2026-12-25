@@ -1,28 +1,50 @@
 #!/usr/bin/env bash
-# Runs every example transformation with a real Kettle (Pan) and stores its output in examples/<name>/kettle/.
-# The parity test uses these files, when they exist, instead of the hand-written ones in examples/<name>/expected.
+# Runs the example transformations with a real Kettle (Pan) and stores what Kettle writes in examples/<name>/kettle/.
+# The parity tests then compare ktra's output with these files instead of the hand-written ones in
+# examples/<name>/expected.
 #
 # usage: scripts/kettle-goldens.sh /path/to/data-integration
-# Needs a PDI install that can run (licensed or community) and the Java version it requires.
+# Needs a PDI install that runs (licensed or community) and the Java it needs.
+#
+# Only the examples that plain Kettle can run are used: table (needs a Databricks connection), stream (reads a
+# watched folder) and kafka (needs a broker) are skipped.
 set -euo pipefail
 
 PDI_HOME="${1:?usage: $0 /path/to/data-integration}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -x "$PDI_HOME/pan.sh" ] || { echo "No pan.sh in $PDI_HOME" >&2; exit 2; }
 
+EXAMPLES=(orders join clean route concat)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+FAILED=0
 
-for ktr in "$ROOT"/examples/*/*.ktr; do
-  dir="$(dirname "$ktr")"
-  name="$(basename "$dir")"
+for name in "${EXAMPLES[@]}"; do
+  dir="$ROOT/examples/$name"
+  ktr="$(ls "$dir"/*.ktr | head -1)"
   out="$WORK/$name"
   mkdir -p "$out"
   echo "== $name"
-  "$PDI_HOME/pan.sh" -file="$ktr" -param:INPUT_DIR="$dir" -param:OUTPUT_DIR="$out" -level=Basic
+  if ! "$PDI_HOME/pan.sh" -file="$ktr" -param:INPUT_DIR="$dir" -param:OUTPUT_DIR="$out" -level=Basic \
+      > "$WORK/$name.log" 2>&1; then
+    echo "   Pan failed. Last lines of its log:"
+    tail -20 "$WORK/$name.log" | sed 's/^/   /'
+    FAILED=1
+    continue
+  fi
   rm -rf "$dir/kettle"
   mkdir -p "$dir/kettle"
-  cp "$out"/*.txt "$dir/kettle/"
-  ls "$dir/kettle"
+  # Kettle writes one file per output step, named as in the step (no extension in these examples).
+  for f in "$out"/*; do
+    [ -f "$f" ] || continue
+    base="$(basename "$f")"
+    cp "$f" "$dir/kettle/${base%.*}.txt"
+    echo "   $base"
+  done
 done
-echo "Done. Review the diff in examples/*/kettle, then run: mvn -pl ktra-parity -am test"
+
+if [ "$FAILED" -ne 0 ]; then
+  echo "Some examples failed in Kettle. See above."
+  exit 1
+fi
+echo "Done. Review: git diff examples/*/kettle   Then: mvn -B -pl ktra-parity,ktra-parity-flink -am test"
