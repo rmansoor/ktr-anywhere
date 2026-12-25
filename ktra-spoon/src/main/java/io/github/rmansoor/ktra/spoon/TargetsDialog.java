@@ -225,6 +225,33 @@ final class TargetsDialog {
         }
     }
 
+    /**
+     * The options of the target being edited that this dialog does not show, such as Kafka secret references saved
+     * with {@code ktra target add ... --secret NAME=REF}, so that saving here keeps them.
+     */
+    private java.util.List<String> hiddenOptions(Targets.Kind newKind) throws Exception {
+        java.util.List<String> out = new ArrayList<>();
+        Targets.Target old = editing == null ? null : Targets.load(Targets.file()).get(editing);
+        if (old == null || old.kind() != newKind) {
+            return out;
+        }
+        java.util.Set<String> shown = new java.util.HashSet<>(java.util.List.of("mode", "allow-insecure-http",
+                "timeout-minutes"));
+        for (String[] f : newKind == Targets.Kind.FLINK ? FLINK_FIELDS : DATABRICKS_FIELDS) {
+            shown.add(f[0]);
+        }
+        old.options().forEach((k, v) -> {
+            if (k.startsWith("secret.")) {
+                out.add("--secret");
+                out.add(k.substring("secret.".length()) + "=" + v);
+            } else if (!shown.contains(k)) {
+                out.add("--" + k);
+                out.add(v);
+            }
+        });
+        return out;
+    }
+
     private void save() {
         String n = name.getText().strip();
         java.util.List<String> args = new ArrayList<>(java.util.List.of("target", "add", n, "--kind",
@@ -250,6 +277,12 @@ final class TargetsDialog {
         if (!timeout.getText().isBlank()) {
             args.add("--timeout-minutes");
             args.add(timeout.getText().strip());
+        }
+        try {
+            args.addAll(hiddenOptions(isFlink() ? Targets.Kind.FLINK : Targets.Kind.DATABRICKS));
+        } catch (Exception e) {
+            error(e.getMessage());
+            return;
         }
         try {
             if (javaHome != null) {

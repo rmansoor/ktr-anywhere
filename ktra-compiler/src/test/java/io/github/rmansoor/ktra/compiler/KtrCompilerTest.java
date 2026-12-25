@@ -406,11 +406,11 @@ class KtrCompilerTest {
         // A step name that is used in both files.
         assertTrue(kafkaErrors(dir, kafkaParent("<SUB_STEP>Out</SUB_STEP>", hop), kafkaSub("Out")).toString()
                 .contains("used in the transformation and in its sub-transformation"));
-        // Security settings are not supported.
-        String sasl = "<advancedConfig><option property=\"sasl.jaas.config\" value=\"x\"/></advancedConfig>"
+        // An option that is not understood is named.
+        String other = "<advancedConfig><option property=\"max.poll.records\" value=\"5\"/></advancedConfig>"
                 + "<SUB_STEP>Dummy</SUB_STEP>";
-        List<Diagnostic> e = kafkaErrors(dir, kafkaParent(sasl, hop), kafkaSub("Dummy"));
-        assertTrue(e.toString().contains("sasl.jaas.config") && e.toString().contains("not supported"), e.toString());
+        List<Diagnostic> e = kafkaErrors(dir, kafkaParent(other, hop), kafkaSub("Dummy"));
+        assertTrue(e.toString().contains("max.poll.records") && e.toString().contains("not supported"), e.toString());
         // A binary message is not supported.
         String binary = kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop).replace("type=\"String\">Message",
                 "type=\"Binary\">Message");
@@ -424,5 +424,109 @@ class KtrCompilerTest {
                 .contains("Get rows from result"));
         // The valid combination compiles.
         assertTrue(kafkaErrors(dir, kafkaParent("<SUB_STEP>Dummy</SUB_STEP>", hop), kafkaSub("Dummy")).isEmpty());
+    }
+
+    private static String options(String... propertyValue) {
+        StringBuilder sb = new StringBuilder("<advancedConfig>");
+        for (int i = 0; i < propertyValue.length; i += 2) {
+            sb.append("<option property=\"").append(propertyValue[i]).append("\" value=\"")
+                    .append(propertyValue[i + 1].replace("\"", "&quot;")).append("\"/>");
+        }
+        return sb.append("</advancedConfig><SUB_STEP>Dummy</SUB_STEP>").toString();
+    }
+
+    private static final String HOP = "<hop><from>Consumer</from><to>Out</to><enabled>Y</enabled></hop>";
+    private static final String PLAIN_JAAS = "org.apache.kafka.common.security.plain.PlainLoginModule required "
+            + "username=\"${KAFKA_USER}\" password=\"${KAFKA_PASSWORD}\";";
+
+    private static CompileResult kafkaCompile(java.nio.file.Path dir, String consumerOptions, Map<String, String> params)
+            throws IOException {
+        java.nio.file.Files.writeString(dir.resolve("sub.ktr"), kafkaSub("Dummy"));
+        java.nio.file.Path p = dir.resolve("parent.ktr");
+        java.nio.file.Files.writeString(p, kafkaParent(consumerOptions, HOP));
+        return KtrCompiler.compile(p, params);
+    }
+
+    @Test
+    void aKafkaLoginKeepsPasswordsAsSecretNamesOnly(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws IOException {
+        CompileResult r = kafkaCompile(dir, options("security.protocol", "sasl_ssl", "sasl.mechanism", "PLAIN",
+                "sasl.jaas.config", PLAIN_JAAS, "ssl.truststore.location", "/certs/trust.p12",
+                "ssl.truststore.type", "pkcs12", "ssl.truststore.password", "%%TRUST_PASSWORD%%",
+                "ssl.endpoint.identification.algorithm", "", "isolation.level", "read_committed",
+                "auto.offset.reset", "earliest"),
+                Map.of("KAFKA_USER", "app", "KAFKA_PASSWORD", "not-this-one"));
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Node.KafkaSource src = (Node.KafkaSource) r.plan().node("Consumer");
+        Node.KafkaSecurity sec = src.security();
+        assertEquals(Map.of("security.protocol", "SASL_SSL", "sasl.mechanism", "PLAIN",
+                "ssl.truststore.location", "/certs/trust.p12", "ssl.truststore.type", "PKCS12",
+                "ssl.endpoint.identification.algorithm", "", "isolation.level", "read_committed"), sec.properties());
+        assertEquals(Map.of("ssl.truststore.password", "TRUST_PASSWORD"), sec.secretProperties());
+        assertEquals("app", sec.saslUsername(), "a user name is an ordinary value");
+        assertEquals("KAFKA_PASSWORD", sec.saslPasswordSecret());
+        assertEquals(List.of("KAFKA_PASSWORD", "TRUST_PASSWORD"), sec.secretNames());
+        assertEquals("earliest", src.offsetReset());
+        String json = io.github.rmansoor.ktra.ir.PlanJson.toJson(r.plan());
+        assertFalse(json.contains("not-this-one"), "a parameter value is never taken as a password");
+        assertTrue(r.diagnostics().toString().contains("KAFKA_PASSWORD is a password"), r.diagnostics().toString());
+        assertEquals(sec, ((Node.KafkaSource) io.github.rmansoor.ktra.ir.PlanJson.fromJson(json).node("Consumer"))
+                .security(), "the plan JSON keeps the settings");
+    }
+
+    @Test
+    void kafkaSecuritySettingsThatCannotWorkAreRefused(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws IOException {
+        java.util.function.Function<String[], String> errors = o -> {
+            try {
+                return kafkaCompile(dir, options(o), Map.of("KAFKA_USER", "app")).diagnostics().stream()
+                        .filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList().toString();
+            } catch (IOException ex) {
+                throw new java.io.UncheckedIOException(ex);
+            }
+        };
+        String literal = "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"u\" "
+                + "password=\"hunter2\";";
+        String e = errors.apply(new String[] {"security.protocol", "SASL_SSL", "sasl.mechanism", "PLAIN",
+                "sasl.jaas.config", literal});
+        assertTrue(e.contains("must be a variable") && !e.contains("hunter2"), "a password in the file: " + e);
+        e = errors.apply(new String[] {"security.protocol", "SSL", "ssl.truststore.location", "/t",
+                "ssl.truststore.password", "Encrypted 2be98afc86aa7f2e4cb79ce10df90acde"});
+        assertTrue(e.contains("encrypted Kettle password"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_SSL", "sasl.mechanism", "SCRAM-SHA-512",
+                "sasl.jaas.config", PLAIN_JAAS});
+        assertTrue(e.contains("needs the ScramLoginModule"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_SSL", "sasl.mechanism", "GSSAPI"});
+        assertTrue(e.contains("Kerberos (GSSAPI)"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_SSL"});
+        assertTrue(e.contains("needs sasl.mechanism and sasl.jaas.config"), e);
+        e = errors.apply(new String[] {"sasl.mechanism", "PLAIN", "sasl.jaas.config", PLAIN_JAAS});
+        assertTrue(e.contains("need security.protocol SASL_SSL"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_PLAINTEXT", "sasl.mechanism", "PLAIN",
+                "sasl.jaas.config", PLAIN_JAAS, "ssl.truststore.location", "/t"});
+        assertTrue(e.contains("need security.protocol SSL or SASL_SSL"), e);
+        e = errors.apply(new String[] {"security.protocol", "SSL", "ssl.keystore.location", "/k"});
+        assertTrue(e.contains("needs ssl.keystore.password"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_SSL", "sasl.mechanism", "PLAIN",
+                "sasl.jaas.config", "com.example.MyLoginModule required username=\"u\" password=\"${P}\";"});
+        assertTrue(e.contains("MyLoginModule is not supported"), e);
+        e = errors.apply(new String[] {"security.protocol", "SASL_SSL", "sasl.mechanism", "PLAIN",
+                "sasl.jaas.config", PLAIN_JAAS.replace(";", " serviceName=\"kafka\";")});
+        assertTrue(e.contains("option 'serviceName' is not supported"), e);
+        e = errors.apply(new String[] {"security.protocol", "SSL", "ssl.truststore.type", "PEM"});
+        assertTrue(e.contains("JKS or PKCS12"), e);
+        assertEquals("[]", errors.apply(new String[] {"security.protocol", "SSL"}), "TLS with the default CAs");
+    }
+
+    @Test
+    void scramWithMutualTlsCompiles(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws IOException {
+        CompileResult r = kafkaCompile(dir, options("security.protocol", "SASL_SSL", "sasl.mechanism",
+                "SCRAM-SHA-512", "sasl.jaas.config", "org.apache.kafka.common.security.scram.ScramLoginModule "
+                        + "required\n  username=\"app\"\n  password=\"${KAFKA_PASSWORD}\";",
+                "ssl.keystore.location", "/k.jks", "ssl.keystore.password", "${KEYSTORE_PASSWORD}",
+                "ssl.key.password", "${KEY_PASSWORD}"), Map.of());
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Node.KafkaSecurity sec = ((Node.KafkaSource) r.plan().node("Consumer")).security();
+        assertEquals(List.of("KAFKA_PASSWORD", "KEYSTORE_PASSWORD", "KEY_PASSWORD"), sec.secretNames());
     }
 }

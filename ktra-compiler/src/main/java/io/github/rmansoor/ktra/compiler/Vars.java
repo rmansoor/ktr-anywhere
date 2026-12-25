@@ -40,6 +40,11 @@ final class Vars {
         return sb.toString();
     }
 
+    /** True when a value was given for this name. */
+    boolean has(String name) {
+        return values.containsKey(name);
+    }
+
     List<String> unresolved() {
         return new ArrayList<>(unresolved);
     }

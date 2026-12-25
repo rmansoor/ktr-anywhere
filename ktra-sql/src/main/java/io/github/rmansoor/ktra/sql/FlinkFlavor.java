@@ -15,10 +15,52 @@ import java.util.stream.Collectors;
  */
 final class FlinkFlavor implements Flavor {
 
+    /**
+     * Flink's Kafka SQL connector jar (flink-sql-connector-kafka) has the Kafka client under this package, so a JAAS
+     * login module must be named with it.
+     */
+    static final String SHADED_KAFKA = "org.apache.flink.kafka.shaded.";
+    /** Below the broker's default transaction.max.timeout.ms (15 minutes), which a longer timeout would exceed. */
+    static final String TRANSACTION_TIMEOUT_MS = "900000";
+
     private final LowerOptions options;
+    private final String planName;
 
     FlinkFlavor(LowerOptions options) {
+        this(options, "plan");
+    }
+
+    FlinkFlavor(LowerOptions options, String planName) {
         this.options = options;
+        this.planName = planName;
+    }
+
+    /**
+     * The connection and login options of a Kafka table. Passwords are placeholders: {@link SecretMarkers#bind} puts
+     * the values in just before the statement is sent.
+     */
+    private List<String> securityOptions(Node.KafkaSecurity sec) {
+        List<String> opts = new ArrayList<>();
+        sec.properties().forEach((k, v) -> opts.add("'properties." + k + "' = " + str(v)));
+        sec.secretProperties().forEach((k, name) -> opts.add("'properties." + k + "' = "
+                + str(SecretMarkers.plain(name))));
+        if (sec.saslPasswordSecret() != null) {
+            String mechanism = sec.properties().get("sasl.mechanism");
+            String module = SHADED_KAFKA + (mechanism.equals("PLAIN")
+                    ? "org.apache.kafka.common.security.plain.PlainLoginModule"
+                    : "org.apache.kafka.common.security.scram.ScramLoginModule");
+            opts.add("'properties.sasl.jaas.config' = " + str(module + " required username="
+                    + SecretMarkers.jaasQuote(sec.saslUsername()) + " password=\""
+                    + SecretMarkers.jaas(sec.saslPasswordSecret()) + "\";"));
+        }
+        return opts;
+    }
+
+    /** The transactional ID prefix of an exactly-once sink: stable across restarts, different for each sink. */
+    private String transactionalIdPrefix(String sinkName) {
+        String base = options.transactionalIdPrefix() != null ? options.transactionalIdPrefix()
+                : "ktra-" + planName;
+        return (base + "-" + sinkName).replaceAll("[^A-Za-z0-9._\\-]", "_");
     }
 
     private boolean streaming() {
@@ -135,6 +177,7 @@ final class FlinkFlavor implements Flavor {
         if (s.offsetReset() != null) {
             opts.add("'properties.auto.offset.reset' = " + str(s.offsetReset()));
         }
+        opts.addAll(securityOptions(s.security()));
         Node.KafkaField message = s.fields().stream().filter(f -> f.column() == Node.KafkaColumn.MESSAGE)
                 .findFirst().orElse(null);
         Node.KafkaField key = s.fields().stream().filter(f -> f.column() == Node.KafkaColumn.KEY).findFirst()
@@ -195,7 +238,19 @@ final class FlinkFlavor implements Flavor {
         opts.add("'topic' = " + str(sink.topic()));
         opts.add("'properties.bootstrap.servers' = " + str(sink.bootstrapServers()));
         opts.add("'value.format' = 'raw'");
-        opts.add("'sink.delivery-guarantee' = 'at-least-once'");
+        if (options.kafkaDelivery() == LowerOptions.KafkaDelivery.EXACTLY_ONCE) {
+            if (!streaming()) {
+                throw new io.github.rmansoor.ktra.ir.PlanException(sink.id() + ": exactly-once Kafka delivery "
+                        + "needs a streaming run (--mode streaming), because Kafka transactions are committed with "
+                        + "checkpoints");
+            }
+            opts.add("'sink.delivery-guarantee' = 'exactly-once'");
+            opts.add("'sink.transactional-id-prefix' = " + str(transactionalIdPrefix(sink.id())));
+            opts.add("'properties.transaction.timeout.ms' = " + str(TRANSACTION_TIMEOUT_MS));
+        } else {
+            opts.add("'sink.delivery-guarantee' = 'at-least-once'");
+        }
+        opts.addAll(securityOptions(sink.security()));
         if (keyed) {
             DataType keyType = SinkSql.field(inSchema, sink.keyField()).type();
             cols.add("`k_` " + raw(keyType));

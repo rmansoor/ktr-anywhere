@@ -48,7 +48,8 @@ public final class TargetStore {
     private static final Set<String> DATABRICKS_KEYS = Set.of("host", "warehouse", "token-ref", "client-id",
             "secret-ref", "timeout-minutes", "allow-host-mismatch", "allow-foreign-connections");
     private static final Set<String> FLINK_KEYS = Set.of("gateway", "gateway-token-ref", "allow-insecure-http",
-            "parallelism", "mode", "monitor-interval", "rollover-interval", "checkpoint-interval", "timeout-minutes");
+            "parallelism", "mode", "monitor-interval", "rollover-interval", "checkpoint-interval", "timeout-minutes",
+            "kafka-delivery", "kafka-transactional-id-prefix");
     private static final Set<String> BOOLEAN_KEYS = Set.of("allow-host-mismatch", "allow-foreign-connections",
             "allow-insecure-http");
 
@@ -177,6 +178,15 @@ public final class TargetStore {
         validateName(t.name());
         Set<String> allowed = t.kind() == Kind.DATABRICKS ? DATABRICKS_KEYS : FLINK_KEYS;
         for (Map.Entry<String, String> e : t.options().entrySet()) {
+            if (t.kind() == Kind.FLINK && e.getKey().startsWith(Cli.SECRET_PREFIX)) {
+                String name = e.getKey().substring(Cli.SECRET_PREFIX.length());
+                if (!name.matches("[A-Za-z0-9_.\\-]+")) {
+                    throw new IllegalArgumentException("The secret name '" + name + "' may only have letters, digits, "
+                            + "'.', '_' and '-'");
+                }
+                new Secret.Ref(e.getValue());
+                continue;
+            }
             if (!allowed.contains(e.getKey())) {
                 throw new IllegalArgumentException("The option --" + e.getKey() + " is not a " + t.kind()
                         .name().toLowerCase(java.util.Locale.ROOT) + " target option. Allowed: "
@@ -204,6 +214,8 @@ public final class TargetStore {
                 throw new IllegalArgumentException("--mode must be batch or streaming");
             }
             new LowerOptions(null, t.options().get("monitor-interval"), t.options().get("rollover-interval"));
+            LowerOptions.KafkaDelivery.parse(t.options().get("kafka-delivery"));
+            new LowerOptions(null, null, null, null, t.options().get("kafka-transactional-id-prefix"));
             String checkpoint = t.options().get("checkpoint-interval");
             if (checkpoint != null) {
                 new LowerOptions(null, checkpoint, null);

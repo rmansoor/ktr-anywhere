@@ -83,7 +83,24 @@ public final class Cli {
                                    How often Flink checkpoints, such as "30 s". Output files appear after one.
               --allow-foreign-connections true
                                    Accept Table Input and Output on a connection that is not a Databricks connection.
+              --secret NAME=REF    Where the value of the password variable NAME is: env:VAR or file:/path
+                                   (repeatable). Kafka passwords in the transformation must be variables, such as
+                                   ${KAFKA_PASSWORD}; ktra takes their values only from these references.
+              --kafka-delivery at-least-once|exactly-once
+                                   The guarantee of Kafka Producer Output on Flink. Default at-least-once.
+                                   exactly-once needs --mode streaming, and readers need isolation.level=read_committed.
+              --kafka-transactional-id-prefix P
+                                   exactly-once: the start of the Kafka transactional IDs. Default ktra-<name of the
+                                   transformation>. It must stay the same when the job restarts, and differ between
+                                   jobs that run at the same time.
             """;
+
+    /** The option that names a secret: {@code --secret NAME=REF} is kept as {@code secret.NAME = REF}. */
+    static final String SECRET_PREFIX = "secret.";
+    private static final java.util.regex.Pattern SECRET_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.\\-]+");
+
+    /** Values that must not be printed, found while the run binds secrets. */
+    private final List<String> hidden = new ArrayList<>();
 
     private final PrintStream out;
     private final PrintStream err;
@@ -118,6 +135,10 @@ public final class Cli {
                     return 2;
                 }
                 params.put(kv.substring(0, eq), kv.substring(eq + 1));
+            } else if (a.equals("--secret") && i + 1 < args.length) {
+                if (!putSecret(opts, args[++i])) {
+                    return 2;
+                }
             } else if (a.startsWith("--") && i + 1 < args.length) {
                 opts.put(a.substring(2), args[++i]);
             } else {
@@ -175,10 +196,7 @@ public final class Cli {
                 }
                 case "sql" -> {
                     Dialect d = Dialect.valueOf(opts.getOrDefault("dialect", "databricks").toUpperCase(Locale.ROOT));
-                    boolean streamingSql = "streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"));
-                    SqlProgram p = SqlBackend.lower(r.plan(), d, streamingSql
-                            ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
-                            : LowerOptions.batch());
+                    SqlProgram p = SqlBackend.lower(r.plan(), d, lowerOptions(opts));
                     p.diagnostics().forEach(x -> err.println(x));
                     out.print(p.toScript());
                     return 0;
@@ -194,9 +212,83 @@ public final class Cli {
                 }
             }
         } catch (Exception e) {
-            err.println("Error: " + describe(e));
+            err.println(redact("Error: " + describe(e)));
             return 1;
         }
+    }
+
+    /** Reads {@code NAME=REF} of --secret into {@code opts}, or prints why not and returns false. */
+    private boolean putSecret(Map<String, String> opts, String kv) {
+        int eq = kv.indexOf('=');
+        String name = eq > 0 ? kv.substring(0, eq) : "";
+        if (!SECRET_NAME.matcher(name).matches()) {
+            err.println("--secret must look like NAME=env:VAR or NAME=file:/path");
+            return false;
+        }
+        try {
+            new Secret.Ref(kv.substring(eq + 1));
+        } catch (IllegalArgumentException e) {
+            err.println("--secret " + name + ": " + e.getMessage());
+            return false;
+        }
+        opts.put(SECRET_PREFIX + name, kv.substring(eq + 1));
+        return true;
+    }
+
+    /** {@code text} with every secret value of this run replaced. */
+    String redact(String text) {
+        String out = text;
+        for (String v : hidden) {
+            out = out.replace(v, "*****");
+        }
+        return out;
+    }
+
+    /** The lowering options given by the run options. */
+    private static LowerOptions lowerOptions(Map<String, String> opts) {
+        boolean streaming = "streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"));
+        LowerOptions base = streaming
+                ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
+                : LowerOptions.batch();
+        return base.withKafka(LowerOptions.KafkaDelivery.parse(opts.get("kafka-delivery")),
+                opts.get("kafka-transactional-id-prefix"));
+    }
+
+    /**
+     * The program with the value of every secret it uses, read from the --secret references. Returns null after
+     * printing which secrets have no reference. The values are remembered, so that no output shows them.
+     */
+    private SqlProgram bindSecrets(SqlProgram program, Map<String, String> opts) throws java.io.IOException {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        program.setup().forEach(x -> names.addAll(io.github.rmansoor.ktra.sql.SecretMarkers.names(x)));
+        program.statements().forEach(x -> names.addAll(io.github.rmansoor.ktra.sql.SecretMarkers.names(x.sql())));
+        if (names.isEmpty()) {
+            return program;
+        }
+        List<String> missing = names.stream().filter(n -> !opts.containsKey(SECRET_PREFIX + n)).toList();
+        if (!missing.isEmpty()) {
+            err.println("The transformation needs the password variable(s) " + missing + ". Give each one with "
+                    + "--secret NAME=env:VAR or --secret NAME=file:/path, or save it on the target");
+            return null;
+        }
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String n : names) {
+            String v;
+            try {
+                v = new Secret.Ref(opts.get(SECRET_PREFIX + n)).resolve().value();
+            } catch (java.io.IOException e) {
+                throw new java.io.IOException("The secret " + n + ": " + e.getMessage(), e);
+            }
+            values.put(n, v);
+            hidden.add(v);
+            hidden.add(v.replace("'", "''"));
+            hidden.add(v.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "''"));
+        }
+        java.util.function.Function<String, String> bind = sql ->
+                io.github.rmansoor.ktra.sql.SecretMarkers.bind(sql, values::get);
+        return new SqlProgram(program.dialect(), program.setup().stream().map(bind).toList(),
+                program.statements().stream().map(x -> new SqlProgram.SinkStatement(x.sinkId(), bind.apply(x.sql())))
+                        .toList(), program.diagnostics());
     }
 
     private static TargetStore store(Map<String, String> opts) {
@@ -239,7 +331,11 @@ public final class Cli {
         }
         Map<String, String> opts = new LinkedHashMap<>();
         for (int i = first; i < args.length; i++) {
-            if (args[i].startsWith("--") && i + 1 < args.length) {
+            if (args[i].equals("--secret") && i + 1 < args.length) {
+                if (!putSecret(opts, args[++i])) {
+                    return 2;
+                }
+            } else if (args[i].startsWith("--") && i + 1 < args.length) {
                 opts.put(args[i].substring(2), args[++i]);
             } else {
                 err.println("Unexpected argument: " + args[i]);
@@ -281,7 +377,8 @@ public final class Cli {
                     }
                     out.println("name: " + t.name());
                     out.println("kind: " + t.kind().name().toLowerCase(Locale.ROOT));
-                    new java.util.TreeMap<>(t.options()).forEach((k, v) -> out.println("--" + k + " " + v));
+                    new java.util.TreeMap<>(t.options()).forEach((k, v) -> out.println(k.startsWith(SECRET_PREFIX)
+                            ? "--secret " + k.substring(SECRET_PREFIX.length()) + "=" + v : "--" + k + " " + v));
                     return 0;
                 }
                 case "add" -> {
@@ -399,11 +496,13 @@ public final class Cli {
             return 2;
         }
         boolean streaming = "streaming".equalsIgnoreCase(opts.getOrDefault("mode", "batch"));
-        LowerOptions lowerOptions = streaming
-                ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
-                : LowerOptions.batch();
-        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.FLINK, lowerOptions);
+        SqlProgram program = SqlBackend.lower(r.plan(), Dialect.FLINK, lowerOptions(opts));
         program.diagnostics().forEach(x -> err.println(x));
+        program = bindSecrets(program, opts);
+        if (program == null) {
+            return 2;
+        }
+        SqlProgram bound = program;
         Map<String, String> flinkOptions = new java.util.LinkedHashMap<>();
         if (opts.containsKey("parallelism")) {
             flinkOptions.put("parallelism.default", opts.get("parallelism"));
@@ -424,14 +523,14 @@ public final class Cli {
                 out.println("[" + sinkId + "] " + state);
             }
         };
-        GatewayRunner.Result res = cancelOnShutdown(() -> runner.run(program, listener), runner::cancel);
+        GatewayRunner.Result res = cancelOnShutdown(() -> runner.run(bound, listener), runner::cancel);
         if (streaming && res.succeeded()) {
             res.sinks().forEach(x -> out.println("[" + x.sinkId() + "] job " + x.jobId()
                     + " is running. Stop it with: ktra stop " + x.jobId() + " --gateway ..."));
         }
         res.sinks().stream().filter(x -> x.state() != GatewayClient.State.FINISHED)
-                .forEach(x -> err.println("[" + x.sinkId() + "] " + x.state()
-                        + (x.error() == null ? "" : ": " + x.error())));
+                .forEach(x -> err.println(redact("[" + x.sinkId() + "] " + x.state()
+                        + (x.error() == null ? "" : ": " + x.error()))));
         return res.succeeded() ? 0 : 1;
     }
 

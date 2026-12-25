@@ -45,8 +45,10 @@ public final class StreamingRules {
                 case Node.KafkaSource k -> out.add(Diagnostic.info(n.id(), "Reads " + k.topics() + " as group '"
                         + k.groupId() + "'. Offsets are committed when a checkpoint completes, so after a restart a "
                         + "message can be read twice (at least once)"));
-                case Node.KafkaSink k -> out.add(Diagnostic.info(n.id(), "Sends to topic '" + k.topic() + "' with "
-                        + "at-least-once delivery: after a restart a message can be sent twice"));
+                case Node.KafkaSink k -> out.add(Diagnostic.info(n.id(), "Sends to topic '" + k.topic() + "'. With "
+                        + "--kafka-delivery at-least-once (the default) a message can be sent twice after a restart. "
+                        + "With exactly-once, a reader with isolation.level=read_committed sees each message once, "
+                        + "after the checkpoint that commits it"));
                 case Node.TextSink t -> out.add(Diagnostic.info(n.id(), "New part files are added to '" + t.path()
                         + "'. Nothing is overwritten, and a file appears once a checkpoint has completed"));
                 default -> {

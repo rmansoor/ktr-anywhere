@@ -4,8 +4,12 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * A node of the logical plan. Input ports: {@code in} (one input), or {@code left} and {@code right} for a join.
@@ -328,17 +332,54 @@ public sealed interface Node {
     }
 
     /**
+     * How a Kafka step connects and logs in. The plan holds no password: a password is the name of a secret, which is
+     * given when the plan runs.
+     *
+     * @param properties         Kafka client properties with their values, such as {@code security.protocol},
+     *                           {@code sasl.mechanism} or {@code ssl.truststore.location}
+     * @param secretProperties   Kafka client properties whose value is a secret, such as
+     *                           {@code ssl.truststore.password}, with the name of the secret
+     * @param saslUsername       the user name of a SASL login, or null
+     * @param saslPasswordSecret the name of the secret with the SASL password, or null
+     */
+    record KafkaSecurity(Map<String, String> properties, Map<String, String> secretProperties, String saslUsername,
+                         String saslPasswordSecret) {
+        public static final KafkaSecurity NONE = new KafkaSecurity(Map.of(), Map.of(), null, null);
+
+        public KafkaSecurity {
+            properties = properties == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(properties));
+            secretProperties = secretProperties == null ? Map.of()
+                    : Collections.unmodifiableMap(new TreeMap<>(secretProperties));
+        }
+
+        /** The names of the secrets this connection needs. */
+        public List<String> secretNames() {
+            List<String> out = new ArrayList<>(secretProperties.values());
+            if (saslPasswordSecret != null) {
+                out.add(saslPasswordSecret);
+            }
+            return out.stream().distinct().sorted().toList();
+        }
+    }
+
+    /**
      * Kettle Kafka Consumer Input: the messages of one or more topics. It does not end, so it needs a streaming run.
      * {@code offsetReset} (earliest or latest) is where to start when the group has no committed offset.
      */
     @JsonTypeName("kafkaSource")
     record KafkaSource(String id, String bootstrapServers, List<String> topics, String groupId, String offsetReset,
-                       List<KafkaField> fields) implements Node {
+                       List<KafkaField> fields, KafkaSecurity security) implements Node {
         public KafkaSource {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(bootstrapServers, "bootstrapServers");
             topics = List.copyOf(topics);
             fields = List.copyOf(fields);
+            security = security == null ? KafkaSecurity.NONE : security;
+        }
+
+        public KafkaSource(String id, String bootstrapServers, List<String> topics, String groupId,
+                           String offsetReset, List<KafkaField> fields) {
+            this(id, bootstrapServers, topics, groupId, offsetReset, fields, null);
         }
     }
 
@@ -347,13 +388,18 @@ public sealed interface Node {
      * {@code keyField} as the key, when there is one. An empty key is sent as no key.
      */
     @JsonTypeName("kafkaSink")
-    record KafkaSink(String id, String bootstrapServers, String topic, String keyField, String messageField)
-            implements Sink {
+    record KafkaSink(String id, String bootstrapServers, String topic, String keyField, String messageField,
+                     KafkaSecurity security) implements Sink {
         public KafkaSink {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(bootstrapServers, "bootstrapServers");
             Objects.requireNonNull(topic, "topic");
             Objects.requireNonNull(messageField, "messageField");
+            security = security == null ? KafkaSecurity.NONE : security;
+        }
+
+        public KafkaSink(String id, String bootstrapServers, String topic, String keyField, String messageField) {
+            this(id, bootstrapServers, topic, keyField, messageField, null);
         }
     }
 

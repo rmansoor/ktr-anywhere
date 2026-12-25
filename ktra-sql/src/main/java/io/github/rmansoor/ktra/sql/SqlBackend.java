@@ -50,7 +50,7 @@ public final class SqlBackend {
             }
             diags.addAll(rules);
         }
-        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options) : new SparkFlavor(dialect);
+        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options, plan.name()) : new SparkFlavor(dialect);
         Lowering lowering = new Lowering(plan, flavor, schemas, setup);
 
         List<SqlProgram.SinkStatement> statements = new ArrayList<>();

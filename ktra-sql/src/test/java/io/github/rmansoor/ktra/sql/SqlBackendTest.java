@@ -9,6 +9,7 @@ import io.github.rmansoor.ktra.ir.Plan;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -199,6 +200,49 @@ class SqlBackendTest {
         String insert = p.statements().get(0).sql();
         // Kettle sends an empty key as no key.
         assertTrue(insert.contains("NULLIF(`Key`, '')") && insert.startsWith("INSERT INTO "), insert);
+    }
+
+    private static Plan securedKafkaPlan() {
+        Node.KafkaSecurity sec = new Node.KafkaSecurity(Map.of("security.protocol", "SASL_SSL", "sasl.mechanism",
+                "SCRAM-SHA-256", "ssl.truststore.location", "/certs/t.p12"),
+                Map.of("ssl.truststore.password", "TRUST"), "us\"er", "PW");
+        Node src = new Node.KafkaSource("K", "broker:9093", List.of("in"), "grp", null, List.of(
+                new Node.KafkaField("Msg", Node.KafkaColumn.MESSAGE, DataType.STRING)), sec);
+        Node out = new Node.KafkaSink("P", "broker:9093", "out", null, "Msg", sec);
+        return new Plan(Plan.CURRENT_VERSION, "orders by customer", List.of(src, out), List.of(Edge.of("K", "P")));
+    }
+
+    @Test
+    void kafkaLoginsUseTheShadedLoginModuleAndPlaceholdersForPasswords() {
+        SqlProgram p = SqlBackend.lower(securedKafkaPlan(), Dialect.FLINK, LowerOptions.streaming(null, null));
+        String setup = String.join("\n", p.setup());
+        String jaas = "'properties.sasl.jaas.config' = 'org.apache.flink.kafka.shaded.org.apache.kafka.common."
+                + "security.scram.ScramLoginModule required username=\"us\\\"er\" "
+                + "password=\"{{ktra-secret-jaas:PW}}\";'";
+        assertEquals(2, setup.split(java.util.regex.Pattern.quote(jaas), -1).length - 1, "source and sink: " + setup);
+        assertTrue(setup.contains("'properties.security.protocol' = 'SASL_SSL'")
+                && setup.contains("'properties.sasl.mechanism' = 'SCRAM-SHA-256'")
+                && setup.contains("'properties.ssl.truststore.location' = '/certs/t.p12'")
+                && setup.contains("'properties.ssl.truststore.password' = '{{ktra-secret:TRUST}}'"), setup);
+        assertTrue(setup.contains("'sink.delivery-guarantee' = 'at-least-once'"), setup);
+    }
+
+    @Test
+    void exactlyOnceKafkaOutputUsesTransactionsThatFitTheBrokerDefaults() {
+        LowerOptions o = LowerOptions.streaming(null, null).withKafka(LowerOptions.KafkaDelivery.EXACTLY_ONCE, null);
+        String setup = String.join("\n", SqlBackend.lower(securedKafkaPlan(), Dialect.FLINK, o).setup());
+        assertTrue(setup.contains("'sink.delivery-guarantee' = 'exactly-once'"), setup);
+        assertTrue(setup.contains("'sink.transactional-id-prefix' = 'ktra-orders_by_customer-P'"), setup);
+        assertTrue(setup.contains("'properties.transaction.timeout.ms' = '900000'"), setup);
+        assertFalse(setup.contains("at-least-once"), setup);
+
+        Plan batchPlan = new Plan(Plan.CURRENT_VERSION, "t", List.of(new Node.CsvSource("C", "/in", ",", "\"", true,
+                List.of(new Node.CsvField("Msg", DataType.STRING, null, Node.Trim.NONE))), new Node.KafkaSink("P", "b:9092", "out", null, "Msg")),
+                List.of(Edge.of("C", "P")));
+        io.github.rmansoor.ktra.ir.PlanException e = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> SqlBackend.lower(batchPlan, Dialect.FLINK,
+                        LowerOptions.batch().withKafka(LowerOptions.KafkaDelivery.EXACTLY_ONCE, null)));
+        assertTrue(e.getMessage().contains("exactly-once") && e.getMessage().contains("streaming"), e.getMessage());
     }
 
     @Test
