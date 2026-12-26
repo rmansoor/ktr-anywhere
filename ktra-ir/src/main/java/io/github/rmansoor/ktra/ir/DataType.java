@@ -19,6 +19,18 @@ public enum DataType {
         return this == INTEGER || this == NUMBER || this == BIGNUMBER;
     }
 
+    /** The Kettle value type name, as written in a .ktr file. */
+    public String kettleName() {
+        return switch (this) {
+            case STRING -> "String";
+            case INTEGER -> "Integer";
+            case NUMBER -> "Number";
+            case BIGNUMBER -> "BigNumber";
+            case BOOLEAN -> "Boolean";
+            case DATE -> "Date";
+        };
+    }
+
     /**
      * Maps a Kettle value type name (as written in a .ktr file) to a plan type.
      *

@@ -1,5 +1,6 @@
 package io.github.rmansoor.ktra.databricks;
 
+import io.github.rmansoor.ktra.compiler.KettleJdbcTypes;
 import io.github.rmansoor.ktra.compiler.SchemaSidecar;
 import io.github.rmansoor.ktra.compiler.TableInputRef;
 
@@ -41,22 +42,9 @@ public final class SchemaResolver {
         return cols;
     }
 
-    /** Maps a Spark SQL type name to the Kettle type that the plan uses. */
+    /** Maps a Spark SQL type name to the Kettle type that Table Input gives it in PDI 10.1 ({@link KettleJdbcTypes}). */
     public static String kettleType(String column, String sparkType) {
-        String t = sparkType.toLowerCase(Locale.ROOT).trim();
-        int paren = t.indexOf('(');
-        String base = paren < 0 ? t : t.substring(0, paren);
-        return switch (base) {
-            case "tinyint", "smallint", "short", "int", "integer", "bigint", "long", "byte" -> "Integer";
-            case "float", "real", "double" -> "Number";
-            case "decimal", "dec", "numeric" -> "BigNumber";
-            case "string", "varchar", "char" -> "String";
-            case "boolean" -> "Boolean";
-            case "date", "timestamp", "timestamp_ntz", "timestamp_ltz" -> "Date";
-            default -> throw new IllegalArgumentException("Column '" + column + "' has the type " + sparkType
-                    + ", which is not supported. Cast it in the query, for example CAST(" + column
-                    + " AS STRING)");
-        };
+        return KettleJdbcTypes.field(column, sparkType).type().kettleName();
     }
 
     /** The schema entry for a step: the described columns and the hash of the query as written. */

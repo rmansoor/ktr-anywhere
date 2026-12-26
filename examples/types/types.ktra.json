@@ -1,0 +1,70 @@
+{
+  "version" : 1,
+  "steps" : {
+    "Read" : {
+      "sqlHash" : "sha256:40b7469706bff507911264d41a2d067aedbfe41e1d9cf893b6e25fedfbbbffe1",
+      "origin" : "described",
+      "fields" : [ {
+        "name" : "b",
+        "type" : "Integer",
+        "source" : "bigint"
+      }, {
+        "name" : "i",
+        "type" : "Integer",
+        "source" : "int"
+      }, {
+        "name" : "s",
+        "type" : "Integer",
+        "source" : "smallint"
+      }, {
+        "name" : "t",
+        "type" : "Integer",
+        "source" : "tinyint"
+      }, {
+        "name" : "str",
+        "type" : "String",
+        "source" : "string"
+      }, {
+        "name" : "vc",
+        "type" : "String",
+        "source" : "string"
+      }, {
+        "name" : "ch",
+        "type" : "String",
+        "source" : "string"
+      }, {
+        "name" : "d",
+        "type" : "Number",
+        "source" : "double"
+      }, {
+        "name" : "f",
+        "type" : "Number",
+        "source" : "float"
+      }, {
+        "name" : "dec3",
+        "type" : "Number",
+        "source" : "decimal(10,3)"
+      }, {
+        "name" : "dec20",
+        "type" : "BigNumber",
+        "source" : "decimal(20,0)"
+      }, {
+        "name" : "dec38",
+        "type" : "BigNumber",
+        "source" : "decimal(38,10)"
+      }, {
+        "name" : "dt",
+        "type" : "Date",
+        "source" : "date"
+      }, {
+        "name" : "ts",
+        "type" : "Date",
+        "source" : "timestamp"
+      }, {
+        "name" : "bo",
+        "type" : "Boolean",
+        "source" : "boolean"
+      } ]
+    }
+  }
+}

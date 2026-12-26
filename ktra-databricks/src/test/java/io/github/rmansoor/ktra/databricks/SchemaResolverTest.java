@@ -49,6 +49,10 @@ class SchemaResolverTest {
                 e.getMessage());
         assertEquals("Number", SchemaResolver.kettleType("x", "FLOAT"));
         assertEquals("Date", SchemaResolver.kettleType("x", "timestamp_ntz"));
+        // DECIMAL as Kettle reads it: Integer with no scale up to 18 digits, Number up to 15, BigNumber above.
+        assertEquals("Integer", SchemaResolver.kettleType("x", "decimal(10,0)"));
+        assertEquals("Number", SchemaResolver.kettleType("x", "decimal(10,2)"));
+        assertEquals("BigNumber", SchemaResolver.kettleType("x", "decimal(38,2)"));
     }
 
     @Test

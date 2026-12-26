@@ -119,7 +119,18 @@ final class TableSteps {
         List<Field> fields = new ArrayList<>();
         for (SchemaSidecar.Column col : entry.fields()) {
             try {
-                fields.add(new Field(col.name(), DataType.fromKettle(col.type())));
+                if (Xml.isBlank(col.source())) {
+                    fields.add(new Field(col.name(), DataType.fromKettle(col.type())));
+                    continue;
+                }
+                // The length, precision and mask Kettle gives the column, from its database type.
+                Field f = KettleJdbcTypes.field(col.name(), col.source());
+                if (!f.type().kettleName().equalsIgnoreCase(col.type().trim())) {
+                    c.warn(s.name(), "Column '" + col.name() + "' (" + col.source() + ") was saved as " + col.type()
+                            + "; Kettle reads it as " + f.type().kettleName() + ", which is used. Run: ktra schema "
+                            + "<file> to save it again");
+                }
+                fields.add(f);
             } catch (IllegalArgumentException e) {
                 c.error(s.name(), "Column '" + col.name() + "': " + e.getMessage());
                 ok = false;

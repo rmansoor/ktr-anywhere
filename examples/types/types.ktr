@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>table_types</name>
+    <description>Table Input of each Databricks type, written with the stream's metadata: the lengths, precisions and masks Kettle takes from the database.</description>
+    <parameters>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+    </parameters>
+  </info>
+  <connection>
+    <name>databricks</name>
+    <server>dbc-example.cloud.databricks.com</server>
+    <type>DATABRICKS</type>
+    <access>Native</access>
+    <database>default</database>
+    <port>443</port>
+    <username>token</username>
+    <password>Encrypted </password>
+  </connection>
+  <order>
+    <hop><from>Read</from><to>Out</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Read</name>
+    <type>TableInput</type>
+    <copies>1</copies>
+    <connection>databricks</connection>
+    <sql>SELECT CAST(7 AS BIGINT) AS b, CAST(7 AS INT) AS i, CAST(7 AS SMALLINT) AS s, CAST(7 AS TINYINT) AS t, 'ab' AS str, CAST('ab' AS VARCHAR(10)) AS vc, CAST('ab' AS CHAR(5)) AS ch, CAST(1.5 AS DOUBLE) AS d, CAST(1.5 AS FLOAT) AS f, CAST(12.345 AS DECIMAL(10,3)) AS dec3, CAST(12 AS DECIMAL(20,0)) AS dec20, CAST(12.5 AS DECIMAL(38,10)) AS dec38, DATE'2024-01-15' AS dt, TIMESTAMP'2024-01-15 10:11:12' AS ts, true AS bo</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <lazy_conversion_active>N</lazy_conversion_active>
+    <cached_row_meta_active>N</cached_row_meta_active>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Out</name>
+    <type>TextFileOutput</type>
+    <copies>1</copies>
+    <separator>|</separator>
+    <enclosure/>
+    <header>Y</header>
+    <compression>None</compression>
+    <file><name>${OUTPUT_DIR}/types</name><append>N</append></file>
+    <fields/>
+    <format>UNIX</format>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

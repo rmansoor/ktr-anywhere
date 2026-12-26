@@ -296,6 +296,11 @@ ktra run orders.ktr -P SCHEMA=main.sales ...
   changed type. Run `ktra schema` again, review the change, and commit it.
 - The query is wrapped in casts to the saved types, so a table that changed fails the run instead of giving other
   types.
+- Each column gets the type, length, precision and mask Kettle gives it from the database type (`source` in the
+  file), as PDI 10.1 does through the Databricks JDBC driver: BIGINT is Integer with length 15, DOUBLE is Number with
+  length 15, DECIMAL(p,s) is Integer when s is 0 and p at most 18, Number up to 15 digits and BigNumber above, and
+  every string type has length 255. A text output with no fields listed pads strings to 255, as Kettle does
+  (examples/types, compared with what PDI 10.1 wrote for the same query on Databricks).
 - A hand-written file (`"origin": "declared"`) works the same way, and is the only option without a connection.
 - The connection in the `.ktr` must be a Databricks connection, because the query runs on the warehouse and not on the
   database named there. Other types are refused unless you pass `--allow-foreign-connections true`.

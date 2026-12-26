@@ -152,6 +152,20 @@ class ExamplesParityTest {
                 act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
     }
 
+    /**
+     * Table Input fields get the length, precision and mask Kettle takes from the database (strings are 255 long, so
+     * padded). The expected file is what PDI 10.1 wrote for the same query on Databricks, through JDBC.
+     */
+    @Test
+    void tableInputFieldsHaveTheMetadataKettleTakesFromTheDatabase() throws IOException {
+        run("types", "types.ktr");
+        List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("types").resolve("kettle").resolve("types.txt"));
+        List<String> act = LocalSpark.readRawLines(OUT.resolve("types").resolve("types"));
+        assertEquals(exp.get(0), act.get(0), "the header");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");
