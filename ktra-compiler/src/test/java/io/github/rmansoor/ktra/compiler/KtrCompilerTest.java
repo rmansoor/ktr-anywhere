@@ -50,8 +50,8 @@ class KtrCompilerTest {
         assertEquals(Expr.BinOp.AND, and.op());
 
         Map<String, List<Field>> schemas = SchemaInference.infer(plan);
-        assertEquals(List.of(new Field("customer", DataType.STRING), new Field("revenue", DataType.NUMBER),
-                new Field("orders", DataType.INTEGER)), schemas.get("Totals"));
+        assertEquals(List.of(new Field("customer", DataType.STRING, null, null, null, true),
+                new Field("revenue", DataType.NUMBER), new Field("orders", DataType.INTEGER)), schemas.get("Totals"));
     }
 
     @Test
@@ -156,6 +156,41 @@ class KtrCompilerTest {
                 && d.message().contains("distribute")), r.diagnostics().toString());
     }
 
+    private static final String SELECT_META = """
+            <transformation>
+              <order><hop><from>A</from><to>S</to><enabled>Y</enabled></hop>
+                <hop><from>S</from><to>B</to><enabled>Y</enabled></hop></order>
+              <step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>
+                <fields><field><name>a</name><type>String</type></field>
+                  <field><name>b</name><type>String</type></field></fields></step>
+              <step><name>S</name><type>SelectValues</type><fields>
+                <field><name>a</name><rename/><length>4</length><precision>-2</precision></field>
+                <field><name>b</name><rename/><length>-2</length><precision>-2</precision></field>
+                <select_unspecified>N</select_unspecified>
+                <meta><name>b</name><rename>n</rename><type>Integer</type><length>-2</length><precision>-2</precision>
+                  <conversion_mask>#,##0</conversion_mask>OPTION</meta></fields></step>
+              <step><name>B</name><type>TextFileOutput</type><file><name>/b</name></file></step>
+            </transformation>""";
+
+    @Test
+    void selectValuesReadsTheSelectLengthsAndTheMetadataTab() {
+        CompileResult r = compileXml(SELECT_META.replace("OPTION", "<decimal_symbol/>"));
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        Node.Select s = (Node.Select) r.plan().node("S");
+        assertEquals(new Node.Selection("a", null, 4, null), s.selections().get(0));
+        assertEquals(List.of(new Node.MetaChange("b", "n", DataType.INTEGER, null, null, "#,##0")), s.metas());
+        List<Field> out = SchemaInference.infer(r.plan()).get("S");
+        assertEquals(new Field("a", DataType.STRING, 4, null, null, true), out.get(0));
+        assertEquals(new Field("n", DataType.INTEGER, null, null, "#,##0"), out.get(1));
+    }
+
+    @Test
+    void metadataOptionsThatAreNotDoneAreRefusedByName() {
+        CompileResult r = compileXml(SELECT_META.replace("OPTION", "<decimal_symbol>,</decimal_symbol>"));
+        assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
+                && d.message().contains("decimal_symbol")), r.diagnostics().toString());
+    }
+
     @Test
     void groupByWithoutSortedInputWarns() {
         String xml = """
@@ -250,8 +285,9 @@ class KtrCompilerTest {
         Node.Switch sw = (Node.Switch) plan.node("Route");
         assertEquals(List.of("Pick A", "Band", "Out Null"), sw.targets());
         assertNull(sw.cases().get(3).value());
-        assertEquals(List.of(new Field("kind", DataType.STRING), new Field("amount", DataType.NUMBER),
-                new Field("n", DataType.INTEGER)), SchemaInference.infer(plan).get("Uniq"));
+        assertEquals(List.of(new Field("kind", DataType.STRING, null, null, null, true),
+                new Field("amount", DataType.NUMBER, null, null, null, true), new Field("n", DataType.INTEGER)),
+                SchemaInference.infer(plan).get("Uniq"));
         // Unique Rows needs sorted input in Kettle, and this one is not sorted.
         assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.WARN
                 && "Uniq".equals(d.node())));
@@ -625,11 +661,11 @@ class KtrCompilerTest {
         CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("formats/formats.ktr"), Map.of());
         assertFalse(r.hasErrors(), r.diagnostics().toString());
         Map<String, List<Field>> sc = SchemaInference.infer(r.plan());
-        assertEquals(new Field("i_len", DataType.INTEGER, 5, 0, null), field(sc, "In", "i_len"));
-        assertEquals(new Field("i_mask", DataType.INTEGER, null, null, "#,##0"), field(sc, "In", "i_mask"));
-        assertEquals(new Field("n_len", DataType.NUMBER, 7, 2, null), field(sc, "In", "n_len"));
-        assertEquals(new Field("d_mask", DataType.DATE, null, null, "yyyy-MM-dd"), field(sc, "In", "d_mask"));
-        assertEquals(new Field("s_len", DataType.STRING, 6, null, null), field(sc, "In", "s_len"));
+        assertEquals(new Field("i_len", DataType.INTEGER, 5, 0, null, true), field(sc, "In", "i_len"));
+        assertEquals(new Field("i_mask", DataType.INTEGER, null, null, "#,##0", true), field(sc, "In", "i_mask"));
+        assertEquals(new Field("n_len", DataType.NUMBER, 7, 2, null, true), field(sc, "In", "n_len"));
+        assertEquals(new Field("d_mask", DataType.DATE, null, null, "yyyy-MM-dd", true), field(sc, "In", "d_mask"));
+        assertEquals(new Field("s_len", DataType.STRING, 6, null, null, true), field(sc, "In", "s_len"));
         assertEquals(new Field("c_len", DataType.NUMBER, 8, 3, null), field(sc, "Calc", "c_len"));
         assertEquals("#.0", field(sc, "Calc", "c_mask").mask());
         assertEquals(13, field(sc, "Map", "country").length(), "Value Mapper: the longest result, United States");
@@ -642,7 +678,8 @@ class KtrCompilerTest {
         assertEquals(6, field(sc, "Pick", "s_len2").length(), "a renamed field keeps its length");
         assertEquals(new Field("n_rows", DataType.INTEGER), field(sc, "Group", "n_rows"), "counts: none");
         assertEquals(new Field("sum_mask", DataType.INTEGER), field(sc, "Group", "sum_mask"), "sums: none");
-        assertEquals(new Field("min_len", DataType.NUMBER, 7, 2, null), field(sc, "Group", "min_len"));
+        // MIN copies the subject with its text storage (Pan: 1234.5678 stays 1,234.5678 with #,##0.00).
+        assertEquals(new Field("min_len", DataType.NUMBER, 7, 2, null, true), field(sc, "Group", "min_len"));
         assertEquals("#,##0", field(sc, "Group", "max_mask").mask(), "MAX copies the subject");
         Node.TextSink listed = (Node.TextSink) r.plan().node("Listed");
         assertEquals(new Node.OutputField("d_mask2", "yyyy/MM/dd", null, null), listed.option("d_mask2"));

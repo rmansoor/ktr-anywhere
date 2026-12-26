@@ -93,13 +93,36 @@ final class Lowering {
             }
             case Node.Select s -> {
                 Map<String, String> source = new LinkedHashMap<>();
+                Map<String, Node.Selection> selected = new HashMap<>();
                 for (Node.Selection sel : s.selections()) {
                     source.put(sel.outputName(), sel.name());
+                    selected.put(sel.outputName(), sel);
                 }
-                String list = schemas.get(n.id()).stream()
-                        .map(f -> Sql.q(source.getOrDefault(f.name(), f.name())) + " AS " + Sql.q(f.name()))
-                        .collect(Collectors.joining(", "));
-                return List.of(new Cte(name, "SELECT " + list + " FROM " + in(n, Edge.IN)));
+                Map<String, Node.MetaChange> metas = new HashMap<>();
+                for (Node.MetaChange m : s.metas()) {
+                    metas.put(m.outputName(), m);
+                }
+                List<Field> in = inSchema(n, Edge.IN);
+                List<String> list = new ArrayList<>();
+                for (Field f : schemas.get(n.id())) {
+                    Node.MetaChange m = metas.get(f.name());
+                    String before = m == null ? f.name() : m.name();
+                    String src = source.getOrDefault(before, before);
+                    String expr = Sql.q(src);
+                    if (m != null) {
+                        // The field as the Select tab left it: its own metadata, with the length and precision given
+                        // there.
+                        Field orig = in.stream().filter(x -> x.name().equals(src)).findFirst().orElseThrow();
+                        Node.Selection sel = selected.get(before);
+                        Field from = new Field(before, orig.type(),
+                                sel != null && sel.length() != null ? sel.length() : orig.length(),
+                                sel != null && sel.precision() != null ? sel.precision() : orig.precision(),
+                                orig.mask(), orig.text());
+                        expr = SelectMetaSql.convert(n.id(), expr, from, m, flavor);
+                    }
+                    list.add(expr + " AS " + Sql.q(f.name()));
+                }
+                return List.of(new Cte(name, "SELECT " + String.join(", ", list) + " FROM " + in(n, Edge.IN)));
             }
             case Node.Calculator c -> {
                 return calculator(c, name);
@@ -369,6 +392,12 @@ final class Lowering {
                 for (Node.SortKey k : upstream(n)) {
                     String target = renamed.getOrDefault(k.field(), s.selections().isEmpty() || s.keepUnspecified()
                             ? k.field() : null);
+                    for (Node.MetaChange m : s.metas()) {
+                        if (target != null && m.name().equals(target)) {
+                            // A new type orders differently; a rename keeps the order under the new name.
+                            target = m.type() == null ? m.outputName() : null;
+                        }
+                    }
                     if (target == null || !present.contains(target)) {
                         break;
                     }

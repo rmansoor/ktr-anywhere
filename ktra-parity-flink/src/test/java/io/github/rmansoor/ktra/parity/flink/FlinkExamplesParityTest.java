@@ -172,6 +172,25 @@ class FlinkExamplesParityTest {
                 sortedRows(rawActual("lines", "lines")));
     }
 
+    /**
+     * Select Values' Meta-data tab, as PDI 10.1 converts. A number read from a text file keeps up to 50 decimals when
+     * it is made text with a mask, which needs DecimalFormat: the ktra Flink functions.
+     */
+    @Test
+    void selectValuesMetadataChangesMatchKettleWithTheFlinkFunctions() throws IOException {
+        run("select", "select.ktr", io.github.rmansoor.ktra.sql.LowerOptions.batch().withFlinkFunctions(true, null));
+        assertEquals(sortedRows(rawBody(EXAMPLES.resolve("select").resolve("kettle").resolve("select_meta.txt"))),
+                sortedRows(rawActual("select", "select_meta")));
+    }
+
+    @Test
+    void withoutTheFlinkFunctionsTheTextNumberChangeIsRefusedByName() {
+        io.github.rmansoor.ktra.ir.PlanException e = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> run("select", "select.ktr"));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("Meta-data of 'num'")
+                && e.getMessage().contains("--flink-functions"), e.getMessage());
+    }
+
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {

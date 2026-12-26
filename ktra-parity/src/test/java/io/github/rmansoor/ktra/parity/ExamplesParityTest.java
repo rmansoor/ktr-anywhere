@@ -141,6 +141,17 @@ class ExamplesParityTest {
                 act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
     }
 
+    /** Select Values: lengths on the Select tab and type changes on the Meta-data tab, as PDI 10.1 converts. */
+    @Test
+    void selectValuesMetadataChangesMatchKettle() throws IOException {
+        run("select", "select.ktr");
+        List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("select").resolve("kettle").resolve("select_meta.txt"));
+        List<String> act = LocalSpark.readRawLines(OUT.resolve("select").resolve("select_meta"));
+        assertEquals(exp.get(0), act.get(0), "the header");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

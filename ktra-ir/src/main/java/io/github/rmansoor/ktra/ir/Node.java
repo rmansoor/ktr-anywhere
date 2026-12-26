@@ -66,8 +66,23 @@ public sealed interface Node {
         }
     }
 
-    record Selection(String name, String rename) {
+    /** A field of the Select tab. A length or precision replaces the field's own (metadata only). */
+    record Selection(String name, String rename, Integer length, Integer precision) {
         public Selection { Objects.requireNonNull(name, "name"); }
+        public Selection(String name, String rename) { this(name, rename, null, null); }
+        public String outputName() { return rename == null || rename.isEmpty() ? name : rename; }
+    }
+
+    /**
+     * A change of the Meta-data tab, applied after the selection and the removal, to the field {@code name}.
+     * {@code type} null keeps the type; a new type converts the value as Kettle does, with {@code mask} as the
+     * conversion mask. The field keeps its length, precision and mask unless given here.
+     */
+    record MetaChange(String name, String rename, DataType type, Integer length, Integer precision, String mask) {
+        public MetaChange {
+            Objects.requireNonNull(name, "name");
+            mask = mask == null || mask.isEmpty() ? null : mask;
+        }
         public String outputName() { return rename == null || rename.isEmpty() ? name : rename; }
     }
 
@@ -117,12 +132,17 @@ public sealed interface Node {
     }
 
     @JsonTypeName("select")
-    record Select(String id, List<Selection> selections, List<String> removes, boolean keepUnspecified)
-            implements Node {
+    record Select(String id, List<Selection> selections, List<String> removes, boolean keepUnspecified,
+                  List<MetaChange> metas) implements Node {
         public Select {
             Objects.requireNonNull(id, "id");
             selections = List.copyOf(selections);
             removes = List.copyOf(removes);
+            metas = metas == null ? List.of() : List.copyOf(metas);
+        }
+
+        public Select(String id, List<Selection> selections, List<String> removes, boolean keepUnspecified) {
+            this(id, selections, removes, keepUnspecified, List.of());
         }
     }
 

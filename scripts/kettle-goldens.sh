@@ -14,7 +14,7 @@ PDI_HOME="${1:?usage: $0 /path/to/data-integration}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -x "$PDI_HOME/pan.sh" ] || { echo "No pan.sh in $PDI_HOME" >&2; exit 2; }
 
-EXAMPLES=(orders join clean route concat formats lines)
+EXAMPLES=(orders join clean route concat formats lines select)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0

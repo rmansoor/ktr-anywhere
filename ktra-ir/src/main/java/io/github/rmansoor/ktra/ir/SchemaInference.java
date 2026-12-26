@@ -34,7 +34,7 @@ public final class SchemaInference {
             case Node.CsvSource s -> {
                 List<Field> fields = new ArrayList<>();
                 for (Node.CsvField f : s.fields()) {
-                    fields.add(new Field(f.name(), f.type(), f.length(), f.precision(), f.format()));
+                    fields.add(new Field(f.name(), f.type(), f.length(), f.precision(), f.format(), true));
                 }
                 requireDistinct(node.id(), fields);
                 return fields;
@@ -261,7 +261,8 @@ public final class SchemaInference {
             for (Node.Selection sel : s.selections()) {
                 Field f = find(in, sel.name(), s.id());
                 selected.add(sel.name());
-                res.add(f.named(sel.outputName()));
+                res.add(new Field(sel.outputName(), f.type(), sel.length() != null ? sel.length() : f.length(),
+                        sel.precision() != null ? sel.precision() : f.precision(), f.mask(), f.text()));
             }
             if (s.keepUnspecified()) {
                 TreeSet<String> extra = new TreeSet<>();
@@ -280,6 +281,23 @@ public final class SchemaInference {
                 throw new PlanException(s.id() + ": cannot remove unknown field '" + name + "'");
             }
             res.removeIf(f -> f.name().equals(name));
+        }
+        // The Meta-data tab, on the fields as selected and renamed: a copy of the field with the new type, and the
+        // length, precision and conversion mask given (PDI 10.1 SelectValuesMeta.getMetadataFields).
+        for (Node.MetaChange m : s.metas()) {
+            int at = -1;
+            for (int i = 0; i < res.size(); i++) {
+                if (res.get(i).name().equals(m.name())) {
+                    at = i;
+                }
+            }
+            if (at < 0) {
+                throw new PlanException(s.id() + ": the Meta-data tab names the unknown field '" + m.name() + "'");
+            }
+            Field f = res.get(at);
+            res.set(at, new Field(m.outputName(), m.type() != null ? m.type() : f.type(),
+                    m.length() != null ? m.length() : f.length(), m.precision() != null ? m.precision() : f.precision(),
+                    m.mask() != null ? m.mask() : f.mask(), m.type() == null || m.type() == f.type() ? f.text() : null));
         }
         requireDistinct(s.id(), res);
         return res;

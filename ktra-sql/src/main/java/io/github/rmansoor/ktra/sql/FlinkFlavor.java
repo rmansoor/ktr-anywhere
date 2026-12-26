@@ -164,6 +164,11 @@ final class FlinkFlavor implements Flavor {
     }
 
     @Override
+    public boolean anyNumberPattern() {
+        return options.flinkFunctions();
+    }
+
+    @Override
     public String formatNumber(String col, DataType type, String pattern) {
         if (options.flinkFunctions()) {
             // A double keeps its binary value, an integer is a BIGINT, a big number is passed as its decimal text.

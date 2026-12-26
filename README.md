@@ -253,7 +253,7 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | CSV File Input | text, integer, number, big number, boolean, date columns. Empty cell is NULL, as in Kettle |
 | Text File Input | one delimited file with at most one header line. Not fixed width, file masks, filters, row number or file name fields |
 | Filter Rows | all comparisons with Kettle NULL rules, AND/OR/NOT/XOR, regex, like, contains, starts/ends with, in list, is null; true and false outputs |
-| Select Values | select, rename, remove, "include unspecified fields". Not the metadata tab |
+| Select Values | select, rename, remove, "include unspecified fields", length and precision on the Select tab. Meta-data tab: rename, length, precision, mask; text to Integer, Number, BigNumber (mask of 0 # , . and a - negative part) or Date; Integer, Number, BigNumber or Date to text (examples/select, compared with Pan). Other conversions, symbols, encodings, locales and storage types are refused by name. A Number or BigNumber read from a text file and made text with a mask keeps up to 50 decimals in Kettle; on Flink that needs the ktra Flink functions |
 | Calculator | add, subtract, multiply, divide, constant, copy, abs, year, month, day of month, day of year, add days |
 | Sort Rows | ascending and descending, case sensitive or not. Not "unique rows" |
 | Group By | sum, average, min, max, count (values), count (rows), count distinct |

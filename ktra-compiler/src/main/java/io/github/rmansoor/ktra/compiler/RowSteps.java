@@ -27,27 +27,65 @@ final class RowSteps {
         Element fields = Xml.child(s.el(), "fields");
         List<Node.Selection> selections = new ArrayList<>();
         List<String> removes = new ArrayList<>();
+        List<Node.MetaChange> metas = new ArrayList<>();
         boolean ok = true;
         for (Element f : Xml.children(fields, "field")) {
             String name = Xml.text(f, "name", "").trim();
             String rename = Xml.text(f, "rename");
-            selections.add(new Node.Selection(name, Xml.isBlank(rename) ? null : rename.trim()));
-            if (!"-2".equals(Xml.text(f, "length", "-2").trim()) || !"-2".equals(Xml.text(f, "precision", "-2").trim())) {
-                c.warn(s.name(), "Field '" + name + "': the length and precision change is ignored");
-            }
+            selections.add(new Node.Selection(name, Xml.isBlank(rename) ? null : rename.trim(),
+                    changed(Xml.text(f, "length")), changed(Xml.text(f, "precision"))));
         }
         for (Element r : Xml.children(fields, "remove")) {
             removes.add(Xml.text(r, "name", "").trim());
         }
-        if (!Xml.children(fields, "meta").isEmpty()) {
-            c.error(s.name(), "The 'Meta-data' tab (type or format change) is not supported");
-            ok = false;
+        for (Element m : Xml.children(fields, "meta")) {
+            String name = Xml.text(m, "name", "").trim();
+            String typeName = Xml.text(m, "type", "").trim();
+            DataType type = null;
+            if (!typeName.isEmpty() && !typeName.equalsIgnoreCase("None") && !typeName.equals("-")) {
+                try {
+                    type = DataType.fromKettle(typeName);
+                } catch (IllegalArgumentException e) {
+                    c.error(s.name(), "Meta-data of '" + name + "': " + e.getMessage());
+                    ok = false;
+                    continue;
+                }
+            }
+            // Symbols, encodings, locales and storage change how text is read or written; not done yet.
+            for (String option : List.of("decimal_symbol", "grouping_symbol", "currency_symbol", "encoding",
+                    "date_format_locale", "date_format_timezone", "storage_type")) {
+                if (!Xml.isBlank(Xml.text(m, option))) {
+                    c.error(s.name(), "Meta-data of '" + name + "': the option " + option + " is not supported yet");
+                    ok = false;
+                }
+            }
+            if (Xml.yes(m, "lenient_string_to_number") || Xml.yes(m, "date_format_lenient")) {
+                c.warn(s.name(), "Meta-data of '" + name + "': lenient conversion is read as strict, so a value "
+                        + "Kettle would accept leniently can fail or be NULL");
+            }
+            String rename = Xml.text(m, "rename");
+            metas.add(new Node.MetaChange(name, Xml.isBlank(rename) ? null : rename.trim(), type,
+                    changed(Xml.text(m, "length")), changed(Xml.text(m, "precision")),
+                    c.text(m, "conversion_mask", null)));
         }
         boolean unspecified = Xml.yes(fields, "select_unspecified");
         if (!ok) {
             return null;
         }
-        return new Node.Select(s.name(), selections, removes, unspecified);
+        return new Node.Select(s.name(), selections, removes, unspecified, metas);
+    }
+
+    /** A length or precision of Select Values: -2 (or none) keeps the field's own, -1 clears it. */
+    private static Integer changed(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            int v = Integer.parseInt(text.trim());
+            return v == -2 ? null : Math.max(v, -1);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     static Node calculator(Ctx c, KtrCompiler.StepInfo s) {

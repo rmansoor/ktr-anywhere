@@ -41,8 +41,9 @@ class PlanTest {
     @Test
     void inferredSchemasFollowTheNodes() {
         Map<String, List<Field>> schemas = SchemaInference.infer(samplePlan());
-        assertEquals(List.of(new Field("name", DataType.STRING), new Field("total", DataType.NUMBER),
-                new Field("n", DataType.INTEGER)), schemas.get("g"));
+        // A group field is the CSV field itself, still as the file input read it; the results are new values.
+        assertEquals(List.of(new Field("name", DataType.STRING, null, null, null, true),
+                new Field("total", DataType.NUMBER), new Field("n", DataType.INTEGER)), schemas.get("g"));
         assertEquals(schemas.get("g"), schemas.get("out"));
     }
 
@@ -53,8 +54,8 @@ class PlanTest {
         Plan plan = new Plan(Plan.CURRENT_VERSION, "t",
                 List.of(source("src"), select, new Node.TextSink("out", "/o", ",", null, false, List.of())),
                 List.of(Edge.of("src", "s"), Edge.of("s", "out")));
-        assertEquals(List.of(new Field("customer", DataType.STRING), new Field("amount", DataType.NUMBER)),
-                SchemaInference.infer(plan).get("s"));
+        assertEquals(List.of(new Field("customer", DataType.STRING, null, null, null, true),
+                new Field("amount", DataType.NUMBER, null, null, null, true)), SchemaInference.infer(plan).get("s"));
     }
 
     @Test
