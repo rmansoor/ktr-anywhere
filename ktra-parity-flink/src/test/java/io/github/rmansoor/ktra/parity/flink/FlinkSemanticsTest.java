@@ -153,7 +153,6 @@ class FlinkSemanticsTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("CWDI-428: Flink's csv format fails on an empty line (Row length mismatch)")
     void anEmptyLineIsSkippedAsKettleDoesByDefault(@TempDir Path dir) throws IOException {
         Files.writeString(dir.resolve("in.csv"), "id,a,b\n1,3,3\n\n2,,3\n\n");
         Node.CsvSource source = new Node.CsvSource("in", dir.resolve("in.csv").toString(), ",", "\"", true,

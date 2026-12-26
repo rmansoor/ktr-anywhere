@@ -358,6 +358,10 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Text encoding is UTF-8. Line ends follow the step's format, as in Kettle: DOS (the default of a new Text File
   Output in Spoon) is CR LF, UNIX or no format is LF. CR and None are refused. On Spark a DOS output is written with
   the text writer and a header line comes once, first; LF outputs write the header in each part file.
+- CSV Input lines are split in SQL as Kettle 10.1 splits them, on Spark, Databricks and Flink: empty lines are
+  skipped, a short line gives NULL for the missing fields, extra fields are dropped, and an enclosure counts only at
+  the start of a field (examples/lines, compared with Pan's output). A value in enclosures that runs over a line end
+  is not read as one value: Kettle joins the lines, ktra reads them as separate lines.
 - Unique Rows removes all duplicates, not only neighbours, so it warns when its input is not sorted.
 - A new field whose name already exists is an error. Kettle renames the new field to `name_1`, so the engine asks for a
   new name instead of guessing.
@@ -367,11 +371,10 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Roadmap
 
-1. Empty lines in a CSV file on Flink (CWDI-428).
-2. Streaming, next: sliding and session windows, a Kubernetes operator
+1. Streaming, next: sliding and session windows, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
-3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
-4. Delta table input and output.
+2. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
+3. Delta table input and output.
 
 ## Layout
 

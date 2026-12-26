@@ -164,6 +164,14 @@ class FlinkExamplesParityTest {
                 sortedRows(actual("concat", "concat_people")));
     }
 
+    /** Empty, short and long lines and enclosed values, as Kettle 10.1's CSV Input reads them (CWDI-428). */
+    @Test
+    void csvLinesAreReadAsKettleReadsThem() throws IOException {
+        run("lines", "lines.ktr");
+        assertEquals(sortedRows(rawBody(EXAMPLES.resolve("lines").resolve("kettle").resolve("lines.txt"))),
+                sortedRows(rawActual("lines", "lines")));
+    }
+
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {

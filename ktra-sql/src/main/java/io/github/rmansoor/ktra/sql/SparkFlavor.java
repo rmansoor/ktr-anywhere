@@ -107,32 +107,40 @@ final class SparkFlavor implements Flavor {
 
     @Override
     public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
-        String ddl = s.fields().stream().map(f -> Sql.q(f.name()) + " STRING").collect(Collectors.joining(", "));
-        String enclosure = s.enclosure() == null ? "" : s.enclosure();
+        // Each line is read whole, as one column: the CSV reader splits lines, skips empty ones and the header, but
+        // with a separator no text has and no quoting. The fields are then split in SQL as Kettle's CSV Input splits
+        // them (CsvLine), which differs from Spark's reader on text after a closing enclosure. An unknown field
+        // gives '' from regexp_extract, which is NULL after the conversion, as in Kettle.
+        String line = Sql.q(LINE);
         List<String> opts = new ArrayList<>();
+        String from;
         if (dialect == Dialect.DATABRICKS) {
             opts.add("format => 'csv'");
-            opts.add("schema => " + str(ddl));
+            opts.add("schema => " + str(line + " STRING"));
             opts.add("header => '" + s.header() + "'");
-            opts.add("sep => " + str(s.delimiter()));
-            opts.add("quote => " + str(enclosure));
-            if (!enclosure.isEmpty()) {
-                opts.add("escape => " + str(enclosure));
-            }
-            return "read_files(" + str(s.path()) + ", " + String.join(", ", opts) + ")";
+            opts.add("sep => '\\u0001'");
+            opts.add("quote => ''");
+            from = "read_files(" + str(s.path()) + ", " + String.join(", ", opts) + ")";
+        } else {
+            from = Sql.q("src_" + viewName);
+            opts.add("path " + str(s.path()));
+            opts.add("header '" + s.header() + "'");
+            opts.add("sep '\\u0001'");
+            opts.add("quote ''");
+            setup.add("CREATE OR REPLACE TEMPORARY VIEW " + from + " (" + line + " STRING) USING csv OPTIONS ("
+                    + String.join(", ", opts) + ")");
         }
-        String view = Sql.q("src_" + viewName);
-        opts.add("path " + str(s.path()));
-        opts.add("header '" + s.header() + "'");
-        opts.add("sep " + str(s.delimiter()));
-        opts.add("quote " + str(enclosure));
-        if (!enclosure.isEmpty()) {
-            opts.add("escape " + str(enclosure));
+        List<String> select = new ArrayList<>();
+        for (int i = 0; i < s.fields().size(); i++) {
+            select.add(CsvLine.field(this, line, s.delimiter(), s.enclosure(), i) + " AS "
+                    + Sql.q(s.fields().get(i).name()));
         }
-        setup.add("CREATE OR REPLACE TEMPORARY VIEW " + view + " (" + ddl + ") USING csv OPTIONS ("
-                + String.join(", ", opts) + ")");
-        return view;
+        return "(SELECT " + String.join(", ", select) + " FROM " + from + " WHERE " + line + " IS NOT NULL AND "
+                + line + " <> '') AS " + Sql.q("lines_" + viewName);
     }
+
+    /** The one column a CSV file is read into: the whole line. */
+    static final String LINE = "__ktra_line";
 
     @Override
     public String kafkaSource(Node.KafkaSource source, String name, List<String> setup) {

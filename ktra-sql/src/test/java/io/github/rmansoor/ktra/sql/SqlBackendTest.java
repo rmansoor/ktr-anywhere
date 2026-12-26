@@ -42,8 +42,10 @@ class SqlBackendTest {
         assertEquals(1, p.statements().size());
         String sql = p.statements().get(0).sql();
         assertTrue(sql.startsWith("INSERT OVERWRITE DIRECTORY '/Volumes/c/s/v/out' USING csv"), sql);
-        assertTrue(sql.contains("read_files('/Volumes/c/s/v/in.csv', format => 'csv', schema => '`name` STRING, "
-                + "`n` STRING', header => 'true', sep => ';'"), sql);
+        // Read as whole lines; the fields are split in SQL at the step's separator.
+        assertTrue(sql.contains("read_files('/Volumes/c/s/v/in.csv', format => 'csv', schema => '`__ktra_line` "
+                + "STRING', header => 'true', sep => '\\u0001', quote => '')"), sql);
+        assertTrue(sql.contains("\\\\Q;\\\\E"), sql);
         assertTrue(p.diagnostics().isEmpty(), p.diagnostics().toString());
     }
 
@@ -298,6 +300,7 @@ class SqlBackendTest {
         assertTrue(setup.contains("`__ktra_rt` AS TO_TIMESTAMP(") && setup.contains(
                 "WATERMARK FOR `__ktra_rt` AS `__ktra_rt` - INTERVAL '5' SECOND"), setup);
         assertFalse(et.statements().get(0).sql().replaceAll("DESCRIPTOR\\(`__ktra_rt`\\)", "")
+                .replaceAll("\\(SELECT [^;]*? WHERE `src_[^`]*`\\.`__ktra_line` <> ''\\) AS `lines_[^`]*`", "SRC")
                 .matches("(?s).*SELECT[^;]*`__ktra_rt`[^;]*FROM \\(SELECT.*"), "the output never has the column");
     }
 

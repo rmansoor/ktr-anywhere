@@ -1,0 +1,11 @@
+id|name|qty
+1|plain|3
+2|comma, inside|4
+3|say "hi"|5
+4|short|
+5||
+6|long|7
+7||
+8||9
+9|a"|1
+10| spaced |2

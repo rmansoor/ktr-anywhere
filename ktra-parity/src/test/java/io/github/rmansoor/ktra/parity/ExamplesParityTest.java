@@ -130,6 +130,17 @@ class ExamplesParityTest {
                 actualBody("concat", "concat_people").stream().sorted().toList());
     }
 
+    /** Empty, short and long lines and enclosed values, as Kettle 10.1's CSV Input reads them (CWDI-428). */
+    @Test
+    void csvLinesAreReadAsKettleReadsThem() throws IOException {
+        run("lines", "lines.ktr");
+        List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("lines").resolve("kettle").resolve("lines.txt"));
+        List<String> act = LocalSpark.readRawLines(OUT.resolve("lines").resolve("lines"));
+        assertEquals(exp.get(0), act.get(0), "the header");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

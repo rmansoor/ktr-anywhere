@@ -246,37 +246,50 @@ final class FlinkFlavor implements Flavor {
                 : "CAST(TO_DATE(" + text + ", " + str(javaPattern) + ") AS TIMESTAMP(3))";
     }
 
-    private String csvOptions(String delimiter, String enclosure) {
-        List<String> o = new ArrayList<>();
-        o.add("'format' = 'csv'");
-        o.add("'csv.field-delimiter' = " + str(delimiter));
-        if (enclosure == null || enclosure.isEmpty()) {
-            o.add("'csv.disable-quote-character' = 'true'");
-        } else {
-            o.add("'csv.quote-character' = " + str(enclosure));
-        }
-        return String.join(", ", o);
-    }
-
     @Override
     public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
+        // Flink's CSV reader fails on an empty line ("Row length mismatch"), and on a short one, where Kettle skips
+        // the first and pads the second with NULLs. So each line is read whole, as one column: the CSV reader still
+        // splits lines (dropping CR) and skips the header, but with a separator no text has and no quoting. The
+        // fields are then split in SQL as Kettle splits them (CsvLine).
         String table = Sql.q("src_" + viewName);
-        String cols = s.fields().stream().map(f -> Sql.q(f.name()) + " STRING").collect(Collectors.joining(", "));
+        String line = table + "." + Sql.q(LINE);
+        String cols = Sql.q(LINE) + " STRING";
+        List<String> parsed = new ArrayList<>();
+        for (int i = 0; i < s.fields().size(); i++) {
+            parsed.add(CsvLine.field(this, Sql.q(LINE), s.delimiter(), s.enclosure(), i));
+        }
         EventTime et = eventTimes.get(s.id());
         if (et != null) {
             // The event time is the date field, read with its own format, and the watermark trails it by the delay.
-            Node.CsvField f = s.fields().stream().filter(x -> x.name().equals(et.field())).findFirst().orElseThrow();
-            String text = "NULLIF(" + trim(f.trim(), Sql.q(f.name())) + ", '')";
+            int at = s.fields().stream().map(Node.CsvField::name).toList().indexOf(et.field());
+            Node.CsvField f = s.fields().get(at);
+            String text = "NULLIF(" + trim(f.trim(), parsed.get(at)) + ", '')";
             String value = f.format() == null ? "CAST(" + text + " AS TIMESTAMP(3))" : toTimestamp(text, f.format());
             cols += ", " + Sql.q(EventTime.COLUMN) + " AS " + value + ", WATERMARK FOR " + Sql.q(EventTime.COLUMN)
                     + " AS " + Sql.q(EventTime.COLUMN) + " - " + EventTime.interval(et.delay());
         }
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
-                + str(s.path()) + ", " + csvOptions(s.delimiter(), s.enclosure())
+                + str(s.path()) + ", 'format' = 'csv', 'csv.field-delimiter' = U&'\\0001', "
+                + "'csv.disable-quote-character' = 'true'"
                 + (s.header() ? ", 'csv.ignore-first-line' = 'true'" : "")
                 + (streaming() ? ", 'source.monitor-interval' = " + str(options.monitorInterval()) : "") + ")");
-        return table;
+        // The planner would copy each field's parse expression into every later use of the field (a number format
+        // uses its field dozens of times), which takes too long to plan. Unnesting a one-row array makes the parsed
+        // fields real columns.
+        String unnested = Sql.q("fields_" + viewName);
+        List<String> names = s.fields().stream().map(f -> Sql.q(f.name())).toList();
+        List<String> outer = new ArrayList<>(names.stream().map(n -> unnested + "." + n).toList());
+        if (et != null) {
+            outer.add(table + "." + Sql.q(EventTime.COLUMN));
+        }
+        return "(SELECT " + String.join(", ", outer) + " FROM " + table + " CROSS JOIN UNNEST(ARRAY[ROW("
+                + String.join(", ", parsed) + ")]) AS " + unnested + " (" + String.join(", ", names) + ") WHERE "
+                + line + " <> '') AS " + Sql.q("lines_" + viewName);
     }
+
+    /** The one column a CSV file is read into: the whole line. */
+    static final String LINE = "__ktra_line";
 
     private static String raw(DataType t) {
         return t == DataType.INTEGER ? "BIGINT" : "STRING";
