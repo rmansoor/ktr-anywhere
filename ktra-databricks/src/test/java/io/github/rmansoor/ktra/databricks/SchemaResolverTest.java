@@ -102,6 +102,13 @@ class SchemaResolverTest {
     }
 
     @Test
+    void aServerVariableWithNoValueIsNamed() {
+        String msg = SchemaResolver.hostMismatch(List.of(new TableInputRef("Read", "x", "x", "c", "DATABRICKS",
+                "${DBX_HOST}")), URI.create("https://dbc-1.cloud.databricks.com"));
+        assertTrue(msg != null && msg.contains("${DBX_HOST}") && msg.contains("-P"), msg);
+    }
+
+    @Test
     void theSidecarSurvivesAFileRoundTrip(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         SchemaSidecar s = SchemaSidecar.empty().with("Read", new SchemaSidecar.Entry(SchemaSidecar.hash(" SELECT 1 \r\n"),
                 SchemaSidecar.DECLARED, List.of(new SchemaSidecar.Column("a", "Integer", "bigint"))));

@@ -191,6 +191,23 @@ class KtrCompilerTest {
                 && d.message().contains("decimal_symbol")), r.diagnostics().toString());
     }
 
+    /** Kettle replaces variables in a connection's server name, so the host check sees the real host. */
+    @Test
+    void theServerOfATableInputConnectionHasItsVariablesReplaced(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws IOException {
+        Path ktr = dir.resolve("t.ktr");
+        java.nio.file.Files.writeString(ktr, """
+                <transformation>
+                  <info><parameters><parameter><name>DBX_HOST</name><default_value>dbc-dev.cloud.databricks.com</default_value>
+                  </parameter></parameters></info>
+                  <connection><name>db</name><server>${DBX_HOST}</server><type>DATABRICKS</type></connection>
+                  <step><name>Read</name><type>TableInput</type><connection>db</connection><sql>SELECT 1</sql></step>
+                </transformation>""");
+        assertEquals("dbc-dev.cloud.databricks.com", KtrCompiler.tableInputs(ktr, Map.of()).get(0).server());
+        assertEquals("dbc-prod.cloud.databricks.com",
+                KtrCompiler.tableInputs(ktr, Map.of("DBX_HOST", "dbc-prod.cloud.databricks.com")).get(0).server());
+    }
+
     @Test
     void groupByWithoutSortedInputWarns() {
         String xml = """

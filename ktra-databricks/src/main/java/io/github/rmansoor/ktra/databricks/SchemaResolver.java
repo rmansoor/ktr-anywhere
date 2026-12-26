@@ -102,6 +102,11 @@ public final class SchemaResolver {
     public static String hostMismatch(List<TableInputRef> refs, URI workspace) {
         String want = workspace.getHost() == null ? "" : workspace.getHost().toLowerCase(Locale.ROOT);
         for (TableInputRef ref : refs) {
+            if (ref.server().contains("${") || ref.server().contains("%%")) {
+                return "[" + ref.step() + "] the connection '" + ref.connection() + "' points at " + ref.server()
+                        + ", a variable with no value, so it cannot be compared with the workspace " + want
+                        + ". Give it a value with -P";
+            }
             String server = ref.server().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "").replaceAll("[/:].*$", "");
             if (!server.isEmpty() && !server.equals(want)) {
                 return "[" + ref.step() + "] the connection '" + ref.connection() + "' points at " + server

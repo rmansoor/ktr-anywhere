@@ -305,8 +305,9 @@ ktra run orders.ktr -P SCHEMA=main.sales ...
 - The connection in the `.ktr` must be a Databricks connection, because the query runs on the warehouse and not on the
   database named there. Other types are refused unless you pass `--allow-foreign-connections true`.
 - If the connection's host is not the workspace you are using, the command stops. Pass `--allow-host-mismatch true`
-  to go on.
-- Spark types map to Kettle types: integer types to Integer, float and double to Number, decimal to BigNumber,
+  to go on. Variables in the host are replaced first, as Kettle does (`<server>${DBX_HOST}</server>` with
+  `-P DBX_HOST=...` or the parameter's default); a variable with no value stops the command too.
+- Spark types map to Kettle types: integer types to Integer, float and double to Number, decimal as Kettle reads it (see above),
   string types to String, boolean to Boolean, date and timestamp types to Date. Arrays, maps, structs, binary and
   intervals are refused with the column name. Cast them in the query.
 - Not on Flink: it cannot query catalog tables yet.

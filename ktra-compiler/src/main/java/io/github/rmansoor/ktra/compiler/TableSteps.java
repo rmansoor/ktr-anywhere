@@ -32,11 +32,13 @@ final class TableSteps {
 
     /** Finds the Table Input steps without compiling the transformation. */
     static List<TableInputRef> scan(Element root, Map<String, String> parameters) {
+        // The parameter defaults, read as the compiler reads them: inside <info>, as Kettle does.
         Map<String, String> values = new HashMap<>();
-        for (Element p : Xml.children(Xml.child(root, "parameters"), "parameter")) {
+        for (Element p : Xml.children(Xml.child(Xml.child(root, "info"), "parameters"), "parameter")) {
+            String name = Xml.text(p, "name");
             String dflt = Xml.text(p, "default_value");
-            if (dflt != null) {
-                values.put(Xml.text(p, "name", "").trim(), dflt);
+            if (!Xml.isBlank(name) && dflt != null) {
+                values.put(name, dflt);
             }
         }
         values.putAll(parameters);
@@ -52,7 +54,7 @@ final class TableSteps {
             Ctx.Conn conn = conns.get(Xml.text(s, "connection", "").trim());
             out.add(new TableInputRef(Xml.text(s, "name", "").trim(), template, clean(resolved),
                     conn == null ? "" : conn.name(), conn == null ? "" : conn.type(),
-                    conn == null ? "" : conn.server()));
+                    conn == null ? "" : vars.apply(conn.server())));
         }
         return out;
     }

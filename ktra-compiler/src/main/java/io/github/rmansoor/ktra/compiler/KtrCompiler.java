@@ -57,7 +57,14 @@ public final class KtrCompiler {
     /** The Table Input steps of a file, with their queries and connections. */
     public static List<TableInputRef> tableInputs(Path ktr, Map<String, String> parameters) throws IOException {
         try (InputStream in = Files.newInputStream(ktr)) {
-            return TableSteps.scan(Xml.parse(in).getDocumentElement(), parameters);
+            Map<String, String> values = new HashMap<>();
+            Path dir = ktr.toAbsolutePath().getParent();
+            if (dir != null) {
+                values.put("Internal.Entry.Current.Directory", dir.toString());
+                values.put("Internal.Transformation.Filename.Directory", dir.toString());
+            }
+            values.putAll(parameters);
+            return TableSteps.scan(Xml.parse(in).getDocumentElement(), values);
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
