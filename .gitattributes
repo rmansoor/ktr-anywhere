@@ -1,0 +1,2 @@
+# Real Kettle output: kept byte for byte, so CR LF line ends (Kettle DOS format) stay.
+examples/*/kettle/*.txt -text
