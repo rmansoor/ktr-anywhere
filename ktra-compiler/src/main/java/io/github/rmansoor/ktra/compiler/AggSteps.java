@@ -58,7 +58,17 @@ final class AggSteps {
                     + "engine groups all rows with equal keys. Results differ when the input is not sorted on the "
                     + "group fields");
         }
-        return ok ? new Node.GroupBy(s.name(), groups, aggs) : null;
+        Node.Window window = null;
+        String spec = c.options.windows().get(s.name());
+        if (spec != null) {
+            try {
+                window = WindowSpec.parse(spec);
+            } catch (IllegalArgumentException e) {
+                c.error(s.name(), "Window: " + e.getMessage());
+                ok = false;
+            }
+        }
+        return ok ? new Node.GroupBy(s.name(), groups, aggs, window) : null;
     }
 
     static Node mergeJoin(Ctx c, KtrCompiler.StepInfo s) {

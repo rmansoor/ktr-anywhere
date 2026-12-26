@@ -129,6 +129,10 @@ public final class SchemaInference {
                 for (String name : g.groupFields()) {
                     res.add(find(in, name, node.id()));
                 }
+                if (g.window() != null) {
+                    res.add(new Field(g.window().startField(), DataType.DATE));
+                    res.add(new Field(g.window().endField(), DataType.DATE));
+                }
                 for (Node.Agg a : g.aggs()) {
                     DataType t = aggType(a, in, node.id());
                     // As Kettle's Group By runs: MIN and MAX copy the subject's metadata; sums, averages and counts

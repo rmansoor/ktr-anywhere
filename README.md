@@ -136,10 +136,28 @@ output is a directory that new part files are added to, and a part file appears 
 
 - Steps that work row by row stream: Filter Rows, Select Values, Calculator, Value Mapper, If Null, String Operations,
   Replace in String, Number Ranges, Concat Fields, Switch/Case, Add Constants, Append Streams, Dummy.
-- Refused, with the reason: Sort Rows and Unique Rows (they need all rows), Group By (needs a window, and Kettle has no
-  window setting), outer joins (they change rows already sent). An inner join is allowed with a warning, because it
+- Refused, with the reason: Sort Rows and Unique Rows (they need all rows), Group By without a window (see below),
+  outer joins (they change rows already sent). An inner join is allowed with a warning, because it
   keeps both inputs in memory for as long as the job runs.
 - A streaming run does not overwrite. It adds files.
+- **Group By windows.** Kettle has no window setting, so a Group By streams only with a tumbling window given to ktra:
+
+  ```
+  ktra window stream.ktr "Totals=1 min"                         # processing time; saved in stream.ktra.json
+  ktra window stream.ktr "Totals=1 min,time=at,delay=5 s"       # event time from the field 'at'
+  ktra run    stream.ktr --target flink --mode streaming ... --window "Totals=10 s"   # or only for this run
+  ```
+
+  A saved window (in `NAME.ktra.json`, next to the file) is used by every run, also from Spoon; `--window` wins over
+  it. The output has `window_start` and `window_end` (dates) after the group fields; `start=` and `end=` rename
+  them. A window is written once it is complete: for processing time at the end of the window by the clock, for
+  event time when the watermark (the latest time seen minus the delay) passes the end. A row that comes after its
+  window was written is dropped, as Flink does.
+  - Event time is a date field of a CSV or Text File Input (read with its format), or the Kafka Consumer's timestamp
+    field. Between the input and the Group By only row-by-row steps are allowed, so the time stays usable.
+  - Checked on a local Flink (`FlinkStreamingTest`: windows and a dropped late row from CSV event time; processing
+    time) and on a real Kafka broker and Flink cluster (`scripts/kafka-test.sh`: counts per key and window from the
+    Kafka timestamp, `examples/kafka/kafka_window.ktr`).
 - Restart and recovery are covered by `scripts/flink-restart-test.sh /path/to/flink-2.4.0`. It starts a cluster,
   and checks two cases on the stream example, with no row lost and none written twice:
   - stop with a savepoint (`ktra stop JOBID --savepoint true`), add a file, start again with
@@ -350,7 +368,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 ## Roadmap
 
 1. Empty lines in a CSV file on Flink (CWDI-428).
-2. Streaming, next: windows for Group By, a Kubernetes operator
+2. Streaming, next: sliding and session windows, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
 4. Delta table input and output.

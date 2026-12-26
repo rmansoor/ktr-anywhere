@@ -1,5 +1,6 @@
 package io.github.rmansoor.ktra.parity.flink;
 
+import io.github.rmansoor.ktra.compiler.CompileResult;
 import io.github.rmansoor.ktra.compiler.KtrCompiler;
 import io.github.rmansoor.ktra.sql.Dialect;
 import io.github.rmansoor.ktra.sql.LowerOptions;
@@ -85,5 +86,84 @@ class FlinkStreamingTest {
         } finally {
             job.cancel().get();
         }
+    }
+
+    private static JobClient startWindow(Path in, Path out, String window) throws IOException {
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("window/window.ktr"),
+                Map.of("INPUT_DIR", in.toString(), "OUTPUT_DIR", out.toString()),
+                new io.github.rmansoor.ktra.compiler.CompileOptions(null, false, Map.of("Totals", window)));
+        SqlProgram program = SqlBackend.lower(r.planOrThrow(), Dialect.FLINK, LowerOptions.streaming("1 s", "2 s"));
+        TableEnvironment env = TableEnvironment.create(EnvironmentSettings.inStreamingMode());
+        env.getConfig().set("execution.checkpointing.interval", "1 s");
+        env.getConfig().set("parallelism.default", "1");
+        program.setup().forEach(env::executeSql);
+        return env.executeSql(program.statements().get(0).sql()).getJobClient().orElseThrow();
+    }
+
+    /**
+     * Event time from the CSV field 'at', windows of 10 seconds, a delay of 2 seconds (CWDI-426). A window is written
+     * once the watermark (the latest time seen minus the delay) passes its end. A row that comes after its window was
+     * written is dropped, as Flink does.
+     */
+    @Test
+    void eventTimeWindowsGiveOneRowPerKindAndWindowAndDropLateRows(@TempDir Path dir) throws Exception {
+        Path in = Files.createDirectories(dir.resolve("in"));
+        Path out = dir.resolve("out");
+        Files.writeString(in.resolve("file1.csv"), "at,kind,amount\n"
+                + "2024-03-01 10:00:01,a,5\n2024-03-01 10:00:03,a,7\n2024-03-01 10:00:04,b,1\n"
+                + "2024-03-01 10:00:06,c,-4\n2024-03-01 10:00:12,a,2\n");
+        JobClient job = startWindow(in, out, "10 s,time=at,delay=2 s");
+        try {
+            List<List<String>> first = List.of(
+                    List.of("a", "2024/03/01 10:00:00.000", "2024/03/01 10:00:10.000", "12.0", "2"),
+                    List.of("b", "2024/03/01 10:00:00.000", "2024/03/01 10:00:10.000", "1.0", "1"));
+            assertEquals(first, await(out, 2), "the first window, when the watermark passes 10:00:10");
+
+            // 10:00:05 is late: its window is written. 10:00:25 moves the watermark past 10:00:20.
+            Files.writeString(in.resolve("file2.csv"), "at,kind,amount\n"
+                    + "2024-03-01 10:00:05,a,100\n2024-03-01 10:00:25,b,3\n");
+            List<List<String>> all = new java.util.ArrayList<>(first);
+            all.add(List.of("a", "2024/03/01 10:00:10.000", "2024/03/01 10:00:20.000", "2.0", "1"));
+            all.sort(Comparator.comparing(Object::toString));
+            assertEquals(all, await(out, 3), "the late row is dropped; the second window has only 10:00:12");
+        } catch (AssertionError | Exception e) {
+            fail("Streaming run failed: " + e, e);
+        } finally {
+            job.cancel().get();
+        }
+    }
+
+    /** Processing time: windows by the clock of the machine, so only the sums and the window length are checked. */
+    @Test
+    void processingTimeWindowsAddUpToTheInput(@TempDir Path dir) throws Exception {
+        Path in = Files.createDirectories(dir.resolve("in"));
+        Path out = dir.resolve("out");
+        Files.writeString(in.resolve("file1.csv"), "at,kind,amount\n"
+                + "2024-03-01 10:00:01,a,5\n2024-03-01 10:00:03,a,7\n2024-03-01 10:00:04,b,1\n");
+        JobClient job = startWindow(in, out, "2 s");
+        try {
+            long deadline = System.nanoTime() + java.time.Duration.ofSeconds(60).toNanos();
+            List<List<String>> rows = committed(out);
+            while (total(rows) < 13.0 && System.nanoTime() < deadline) {
+                Thread.sleep(500);
+                rows = committed(out);
+            }
+            assertEquals(13.0, total(rows), "all amounts arrive: " + rows);
+            for (List<String> row : rows) {
+                java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern(
+                        "yyyy/MM/dd HH:mm:ss.SSS");
+                long ms = java.time.Duration.between(java.time.LocalDateTime.parse(row.get(1), f),
+                        java.time.LocalDateTime.parse(row.get(2), f)).toMillis();
+                assertEquals(2000, ms, "a window is 2 seconds: " + row);
+            }
+        } catch (AssertionError | Exception e) {
+            fail("Streaming run failed: " + e, e);
+        } finally {
+            job.cancel().get();
+        }
+    }
+
+    private static double total(List<List<String>> rows) {
+        return rows.stream().mapToDouble(r -> Double.parseDouble(r.get(3))).sum();
     }
 }

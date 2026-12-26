@@ -20,7 +20,12 @@ import java.util.TreeMap;
  * them before. The file records the hash of each query as written in the transformation, so a changed query is noticed
  * without a connection.
  */
-public record SchemaSidecar(int version, Map<String, Entry> steps) {
+/*
+ * The file also holds the windows of streaming Group By steps ({@code windows}: step name to window, see
+ * {@link WindowSpec}), because Kettle has no window setting and a run from Spoon needs it next to the file.
+ */
+@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+public record SchemaSidecar(int version, Map<String, Entry> steps, Map<String, String> windows) {
 
     public static final int CURRENT_VERSION = 1;
 
@@ -40,7 +45,12 @@ public record SchemaSidecar(int version, Map<String, Entry> steps) {
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     public SchemaSidecar {
-        steps = Map.copyOf(steps);
+        steps = steps == null ? Map.of() : Map.copyOf(steps);
+        windows = windows == null ? Map.of() : Map.copyOf(windows);
+    }
+
+    public SchemaSidecar(int version, Map<String, Entry> steps) {
+        this(version, steps, null);
     }
 
     public static SchemaSidecar empty() {
@@ -66,14 +76,14 @@ public record SchemaSidecar(int version, Map<String, Entry> steps) {
     }
 
     public void save(Path file) throws IOException {
-        Files.writeString(file, JSON.writeValueAsString(new SchemaSidecar(version, new TreeMap<>(steps))) + "\n",
-                StandardCharsets.UTF_8);
+        Files.writeString(file, JSON.writeValueAsString(new SchemaSidecar(version, new TreeMap<>(steps),
+                new TreeMap<>(windows))) + "\n", StandardCharsets.UTF_8);
     }
 
     public SchemaSidecar with(String step, Entry entry) {
         Map<String, Entry> copy = new TreeMap<>(steps);
         copy.put(step, entry);
-        return new SchemaSidecar(version, copy);
+        return new SchemaSidecar(version, copy, windows);
     }
 
     /** Hash of a query as written. Line ends and the space around the text do not count. */

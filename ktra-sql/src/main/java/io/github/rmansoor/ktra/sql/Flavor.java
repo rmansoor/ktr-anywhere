@@ -52,6 +52,16 @@ interface Flavor {
         return false;
     }
 
+    /** True when the source with this id gives the event-time column of a window ({@link EventTime}). */
+    default boolean hasEventTime(String sourceId) {
+        return false;
+    }
+
+    /** True when windowed Group By steps can be lowered (Flink streaming). */
+    default boolean supportsWindows() {
+        return false;
+    }
+
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 

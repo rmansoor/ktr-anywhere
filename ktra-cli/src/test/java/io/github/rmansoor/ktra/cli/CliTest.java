@@ -113,4 +113,23 @@ class CliTest {
         assertEquals(1, run("sql", "../examples/formats/formats.ktr", "--dialect", "flink", "--flink-functions",
                 "yes").code());
     }
+
+    @Test
+    void windowsAreSavedNextToTheFileForSpoonAndUsedByEveryRun(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws java.io.IOException {
+        java.nio.file.Path ktr = dir.resolve("window.ktr");
+        java.nio.file.Files.copy(java.nio.file.Path.of("../examples/window/window.ktr"), ktr);
+        assertEquals(1, run("check", ktr.toString(), "--mode", "streaming").code(),
+                "without a window the Group By cannot stream");
+        Result save = run("window", ktr.toString(), "Totals=10 s,time=at,delay=2 s");
+        assertEquals(0, save.code(), save.err());
+        assertTrue(java.nio.file.Files.readString(dir.resolve("window.ktra.json")).contains(
+                "\"Totals\" : \"10 s,time=at,delay=2 s\""));
+        assertEquals(0, run("check", ktr.toString(), "--mode", "streaming").code(), "the saved window is used");
+        assertTrue(run("window", ktr.toString()).out().contains("Totals=10 s,time=at,delay=2 s"));
+        assertEquals(1, run("window", ktr.toString(), "Positive=1 min").code(), "not a Group By");
+        assertEquals(2, run("window", ktr.toString(), "Totals=whenever").code(), "not a window");
+        assertEquals(0, run("window", ktr.toString(), "Totals=").code());
+        assertTrue(run("window", ktr.toString()).out().contains("No windows"));
+    }
 }

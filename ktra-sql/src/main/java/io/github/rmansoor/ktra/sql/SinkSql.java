@@ -16,7 +16,8 @@ final class SinkSql {
 
     /** Names of the columns that are written, in order. */
     static List<String> columns(Node.TextSink sink, List<Field> inSchema) {
-        return sink.fields().isEmpty() ? inSchema.stream().map(Field::name).toList() : sink.fields();
+        return sink.fields().isEmpty()
+                ? inSchema.stream().map(Field::name).filter(n -> !EventTime.hidden(n)).toList() : sink.fields();
     }
 
     static Field field(List<Field> schema, String name) {

@@ -25,9 +25,16 @@ public final class StreamingRules {
                         + "first one, and a stream has no end. Remove it, or run in batch mode"));
                 case Node.Distinct d -> out.add(Diagnostic.error(n.id(), "Unique Rows has to remember every row it "
                         + "has seen, which never ends on a stream. Not supported in streaming mode"));
-                case Node.GroupBy g -> out.add(Diagnostic.error(n.id(), "Group By on a stream needs a window to know "
-                        + "when a group is complete, and Kettle has no window setting. Without one the result keeps "
-                        + "changing, which a file cannot hold. Not supported in streaming mode yet"));
+                case Node.GroupBy g -> out.add(g.window() == null
+                        ? Diagnostic.error(n.id(), "Group By on a stream needs a window to know when a group is "
+                        + "complete, and Kettle has no window setting. Give one with --window \"" + n.id()
+                        + "=1 min\" (processing time) or --window \"" + n.id() + "=1 min,time=FIELD,delay=5 s\" "
+                        + "(event time), or in the transformation's .ktra.json file")
+                        : Diagnostic.info(n.id(), "Groups per tumbling window of " + g.window().size() + " by "
+                        + (g.window().timeField() == null ? "processing time"
+                        : "event time '" + g.window().timeField() + "', rows later than " + g.window().delay()
+                        + " are dropped") + ". The output has " + g.window().startField() + " and "
+                        + g.window().endField()));
                 case Node.Join j -> {
                     if (j.joinType() == Node.JoinType.INNER) {
                         out.add(Diagnostic.warn(n.id(), "A join on two streams keeps the rows of both inputs in "

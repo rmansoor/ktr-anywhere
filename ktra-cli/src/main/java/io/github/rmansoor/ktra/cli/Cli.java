@@ -43,6 +43,8 @@ public final class Cli {
                       cluster. On Databricks it checks the Table Input schemas first.
               jobs    List the jobs on a Flink cluster (--gateway).
               stop    Stop a Flink job: ktra stop JOBID --gateway URL [--savepoint true].
+              window  Save Group By windows next to the file (NAME.ktra.json), so runs from Spoon use them too:
+                        ktra window FILE.ktr "STEP=1 min,time=Timestamp,delay=5 s"   (STEP= removes; none lists)
               schema  Read the columns of every Table Input query from the warehouse and save them next to the
                       file (NAME.ktra.json). Needs the same options as run, and changes nothing else.
               target  Saved run targets, used by --target-name and by the Spoon plugin:
@@ -83,6 +85,12 @@ public final class Cli {
                                    How often Flink checkpoints, such as "30 s". Output files appear after one.
               --allow-foreign-connections true
                                    Accept Table Input and Output on a connection that is not a Databricks connection.
+              --window STEP=SIZE[,time=FIELD][,delay=D][,start=NAME][,end=NAME]
+                                   A tumbling window for the Group By step STEP in a streaming run (repeatable), such
+                                   as "Count=1 min" (processing time) or "Count=1 min,time=Timestamp,delay=5 s" (event
+                                   time: a date field of a CSV or text input, or the Kafka timestamp field). The output
+                                   gets window_start and window_end after the group fields. Rows later than the delay
+                                   are dropped. Saved windows (ktra window) are used too; this option wins.
               --secret NAME=REF    Where the value of the password variable NAME is: env:VAR or file:/path
                                    (repeatable). Kafka passwords in the transformation must be variables, such as
                                    ${KAFKA_PASSWORD}; ktra takes their values only from these references.
@@ -131,6 +139,7 @@ public final class Cli {
         Path file = Path.of(args[1]);
         Map<String, String> params = new LinkedHashMap<>();
         Map<String, String> opts = new LinkedHashMap<>();
+        List<String> windowArgs = new ArrayList<>();
         for (int i = 2; i < args.length; i++) {
             String a = args[i];
             if (a.equals("-P") && i + 1 < args.length) {
@@ -145,6 +154,16 @@ public final class Cli {
                 if (!putSecret(opts, args[++i])) {
                     return 2;
                 }
+            } else if (a.equals("--window") && i + 1 < args.length) {
+                String kv = args[++i];
+                int eq = kv.indexOf('=');
+                if (eq <= 0) {
+                    err.println("--window must look like STEP=SIZE[,time=FIELD][,delay=D], such as \"Count=1 min\"");
+                    return 2;
+                }
+                opts.put(WINDOW_PREFIX + kv.substring(0, eq), kv.substring(eq + 1));
+            } else if (command.equals("window") && !a.startsWith("--")) {
+                windowArgs.add(a);
             } else if (a.startsWith("--") && i + 1 < args.length) {
                 opts.put(a.substring(2), args[++i]);
             } else {
@@ -175,8 +194,17 @@ public final class Cli {
             if (command.equals("schema")) {
                 return schema(file, params, opts);
             }
+            if (command.equals("window")) {
+                return saveWindows(file, windowArgs);
+            }
+            Map<String, String> windows = new LinkedHashMap<>();
+            opts.forEach((k, v) -> {
+                if (k.startsWith(WINDOW_PREFIX)) {
+                    windows.put(k.substring(WINDOW_PREFIX.length()), v);
+                }
+            });
             CompileOptions options = new CompileOptions(SchemaSidecar.load(SchemaSidecar.pathFor(file)),
-                    "true".equalsIgnoreCase(opts.get("allow-foreign-connections")));
+                    "true".equalsIgnoreCase(opts.get("allow-foreign-connections")), windows);
             CompileResult r = KtrCompiler.compile(file, params, options);
             r.diagnostics().forEach(d -> err.println(d));
             if (r.hasErrors()) {
@@ -221,6 +249,56 @@ public final class Cli {
             err.println(redact("Error: " + describe(e)));
             return 1;
         }
+    }
+
+    /** The option that holds a window: {@code --window STEP=SPEC} is kept as {@code window.STEP = SPEC}. */
+    static final String WINDOW_PREFIX = "window.";
+
+    /**
+     * {@code ktra window FILE.ktr STEP=SPEC ...}: saves windows in the transformation's .ktra.json file, so that every
+     * run, from Spoon too, uses them. {@code STEP=} removes the window of a step.
+     */
+    private int saveWindows(Path file, List<String> specs) throws java.io.IOException {
+        Path sidecarFile = SchemaSidecar.pathFor(file);
+        SchemaSidecar sidecar = SchemaSidecar.load(sidecarFile);
+        Map<String, String> windows = new java.util.TreeMap<>(sidecar.windows());
+        if (specs.isEmpty()) {
+            windows.forEach((k, v) -> out.println(k + "=" + v));
+            if (windows.isEmpty()) {
+                out.println("No windows in " + sidecarFile);
+            }
+            return 0;
+        }
+        for (String kv : specs) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) {
+                err.println("A window must look like STEP=SIZE[,time=FIELD][,delay=D], or STEP= to remove it");
+                return 2;
+            }
+            String step = kv.substring(0, eq);
+            String spec = kv.substring(eq + 1).trim();
+            if (spec.isEmpty()) {
+                windows.remove(step);
+                continue;
+            }
+            try {
+                io.github.rmansoor.ktra.compiler.WindowSpec.parse(spec);
+            } catch (IllegalArgumentException e) {
+                err.println("Window of '" + step + "': " + e.getMessage());
+                return 2;
+            }
+            windows.put(step, spec);
+        }
+        CompileResult check = KtrCompiler.compile(file, Map.of(), new CompileOptions(sidecar, true, windows));
+        List<Diagnostic> wrong = check.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR
+                && d.message().contains("not a Group By step")).toList();
+        if (!wrong.isEmpty()) {
+            wrong.forEach(d -> err.println(d));
+            return 1;
+        }
+        new SchemaSidecar(sidecar.version(), sidecar.steps(), windows).save(sidecarFile);
+        out.println("Saved " + windows.size() + " window(s) in " + sidecarFile);
+        return 0;
     }
 
     /** Reads {@code NAME=REF} of --secret into {@code opts}, or prints why not and returns false. */

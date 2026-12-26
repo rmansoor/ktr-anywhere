@@ -4,6 +4,8 @@
 #   2. a message without a key, and messages added while the job runs, arrive (no key stays no key)
 #   3. stop with a savepoint, add messages, start again from the savepoint: nothing lost, nothing sent twice
 #   4. the metadata fields written to the file (topic, partition, offset, timestamp) equal what Kafka says
+#   5. a Group By with a 10-second window on the Kafka timestamp (examples/kafka/kafka_window.ktr) counts per key
+#      and window exactly as the timestamps Kafka reports give
 #
 # usage: scripts/kafka-test.sh /path/to/flink-2.4.0 [path/to/ktra.jar]
 # Needs Docker (a Kafka broker runs in a container named ktra-kafka-test on 127.0.0.1:9092), Java 17 or 21, python3 and
@@ -103,4 +105,35 @@ J2="$(start_job --from-savepoint "$SP")"; sleep 22
 check "after a restart from a savepoint: 8 messages, each once" "8" "$(end_offset ktra_out)"
 check "after the restart the new messages are there" "$(printf 'k6\tFOXTROT\nk7\tGOLF')" "$(out_topic 8 | tail -2)"
 ktra stop "$J2" --gateway "$GATEWAY" >/dev/null 2>&1 || true
+
+# 5. Windows on the Kafka timestamp (CWDI-426): count per key and 10-second window, from all messages of this test.
+# A last message, sent more than 10 seconds later, moves the watermark past every earlier window, so those are
+# written; its own window stays open. The expected counts come from the timestamps Kafka reports.
+WOUT="$WORK/window-out"
+JW="$(ktra run "$ROOT/examples/kafka/kafka_window.ktr" -P OUTPUT_DIR="$WOUT" --target flink --mode streaming \
+  --gateway "$GATEWAY" --rollover-interval "2 s" --checkpoint-interval "2 s" \
+  --window "Count=10 s,time=Timestamp,delay=1 s" 2>&1 | grep -oE "job [0-9a-f]{32}" | head -1 | awk '{print $2}')"
+[ -n "$JW" ] || { echo "FAIL  the window job did not start"; exit 1; }
+sleep 15
+printf 'closer:last\n' | produce --property parse.key=true --property key.separator=:
+sleep 15
+WANT="$(docker exec "$BROKER" $KAFKA/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ktra_in \
+  --from-beginning --property print.timestamp=true --property print.key=true --timeout-ms 15000 2>/dev/null \
+  | grep '^CreateTime' | python3 -c '
+import sys, collections, datetime
+rows = [l.rstrip("\n").split("\t") for l in sys.stdin]
+rows = [(int(r[0].split(":")[1]), "" if r[1] == "null" else r[1]) for r in rows]
+rows = [r for r in rows if r[1] != "closer"]
+# Kettle COUNT_ALL counts the rows whose subject (Key) is not null: a message without a key is a group of its own
+# with a count of 0.
+c = collections.Counter()
+for ts, k in rows:
+    c[(k, ts // 10000 * 10000)] += 0 if k == "" else 1
+fmt = lambda ms: datetime.datetime.fromtimestamp(ms / 1000).strftime("%Y/%m/%d %H:%M:%S.000")
+for (k, w), n in sorted(c.items()):
+    print(f"{k};{fmt(w)};{fmt(w + 10000)};{n}")
+' | sort)"
+GOT="$(cat "$WOUT"/part-* 2>/dev/null | grep -v '^$' | sort)"
+check "windows on the Kafka timestamp: one row per key and window, with the counts Kafka's timestamps give" "$WANT" "$GOT"
+ktra stop "$JW" --gateway "$GATEWAY" >/dev/null 2>&1 || true
 exit $FAILED

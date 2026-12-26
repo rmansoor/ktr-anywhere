@@ -124,6 +124,13 @@ public final class KtrCompiler {
                 diags.add(Diagnostic.warn(null, "Variable '" + v + "' is not defined and was left as written. "
                         + "Pass it with a parameter"));
             }
+            for (String step : options.windows().keySet()) {
+                boolean groupBy = p.nodes().stream().anyMatch(n -> n.id().equals(step) && n instanceof Node.GroupBy);
+                if (!groupBy) {
+                    diags.add(Diagnostic.error(step, "A window is given for '" + step + "', which is not a Group By "
+                            + "step of this transformation"));
+                }
+            }
             if (diags.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) {
                 return new CompileResult(null, diags);
             }

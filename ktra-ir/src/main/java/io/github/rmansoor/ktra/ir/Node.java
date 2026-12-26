@@ -143,11 +143,35 @@ public sealed interface Node {
     }
 
     @JsonTypeName("groupBy")
-    record GroupBy(String id, List<String> groupFields, List<Agg> aggs) implements Node {
+    /**
+     * A tumbling window for a Group By on a stream. Kettle has no window, so it comes from the run options. Groups are
+     * per window; the output has the window's start and end after the group fields.
+     *
+     * @param size       the window length, such as {@code 1 min}
+     * @param timeField  null for processing time; else the event-time field: a date field of a CSV or text file
+     *                   input, or the Kafka Consumer's timestamp field
+     * @param delay      event time: how late a row may come, such as {@code 5 s}. Later rows are dropped
+     * @param startField name of the window start field
+     * @param endField   name of the window end field
+     */
+    record Window(String size, String timeField, String delay, String startField, String endField) {
+        public Window {
+            Objects.requireNonNull(size, "size");
+            delay = delay == null ? "0 s" : delay;
+            startField = startField == null || startField.isEmpty() ? "window_start" : startField;
+            endField = endField == null || endField.isEmpty() ? "window_end" : endField;
+        }
+    }
+
+    record GroupBy(String id, List<String> groupFields, List<Agg> aggs, Window window) implements Node {
         public GroupBy {
             Objects.requireNonNull(id, "id");
             groupFields = List.copyOf(groupFields);
             aggs = List.copyOf(aggs);
+        }
+
+        public GroupBy(String id, List<String> groupFields, List<Agg> aggs) {
+            this(id, groupFields, aggs, null);
         }
     }
 

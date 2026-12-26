@@ -267,4 +267,60 @@ class SqlBackendTest {
         Plan batchPlan = streamablePlan("/data/in");
         assertEquals(1, SqlBackend.lower(batchPlan, Dialect.FLINK).statements().size());
     }
+
+    private static Plan windowPlan(Node.Window w, Node between) {
+        Node src = new Node.CsvSource("in", "/in", ",", "\"", true, List.of(
+                new Node.CsvField("at", DataType.DATE, "yyyy-MM-dd HH:mm:ss", Node.Trim.NONE),
+                new Node.CsvField("k", DataType.STRING, null, Node.Trim.NONE),
+                new Node.CsvField("v", DataType.NUMBER, null, Node.Trim.NONE)));
+        Node g = new Node.GroupBy("g", List.of("k"), List.of(new Node.Agg("s", "v", Node.AggFn.SUM)), w);
+        Node out = new Node.TextSink("o", "/out", ";", "\"", false, List.of());
+        if (between == null) {
+            return new Plan(Plan.CURRENT_VERSION, "t", List.of(src, g, out), List.of(Edge.of("in", "g"),
+                    Edge.of("g", "o")));
+        }
+        return new Plan(Plan.CURRENT_VERSION, "t", List.of(src, between, g, out), List.of(Edge.of("in",
+                between.id()), Edge.of(between.id(), "g"), Edge.of("g", "o")));
+    }
+
+    @Test
+    void windowsBecomeFlinkTumblingWindows() {
+        LowerOptions streaming = LowerOptions.streaming(null, null);
+        SqlProgram pt = SqlBackend.lower(windowPlan(new Node.Window("1 min", null, null, null, null), null),
+                Dialect.FLINK, streaming);
+        String sql = pt.statements().get(0).sql();
+        assertTrue(sql.contains("PROCTIME() AS `__ktra_pt`") && sql.contains("TUMBLE(TABLE")
+                && sql.contains("DESCRIPTOR(`__ktra_pt`), INTERVAL '1' MINUTE)")
+                && sql.contains("GROUP BY window_start, window_end, `k`"), sql);
+        SqlProgram et = SqlBackend.lower(windowPlan(new Node.Window("10 s", "at", "5 s", null, null), null),
+                Dialect.FLINK, streaming);
+        String setup = String.join("\n", et.setup());
+        assertTrue(setup.contains("`__ktra_rt` AS TO_TIMESTAMP(") && setup.contains(
+                "WATERMARK FOR `__ktra_rt` AS `__ktra_rt` - INTERVAL '5' SECOND"), setup);
+        assertFalse(et.statements().get(0).sql().replaceAll("DESCRIPTOR\\(`__ktra_rt`\\)", "")
+                .matches("(?s).*SELECT[^;]*`__ktra_rt`[^;]*FROM \\(SELECT.*"), "the output never has the column");
+    }
+
+    @Test
+    void windowsThatCannotWorkAreRefusedByName() {
+        Node.Window et = new Node.Window("10 s", "at", "5 s", null, null);
+        io.github.rmansoor.ktra.ir.PlanException batch = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> SqlBackend.lower(windowPlan(
+                        new Node.Window("1 min", null, null, null, null), null), Dialect.FLINK));
+        assertTrue(batch.getMessage().contains("streaming run on Flink"), batch.getMessage());
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.rmansoor.ktra.ir.PlanException.class,
+                () -> SqlBackend.lower(windowPlan(et, null), Dialect.DATABRICKS));
+        // A step that is not row by row between the input and an event-time window: here another Group By.
+        Node first = new Node.GroupBy("first", List.of("k"), List.of(new Node.Agg("v", "v", Node.AggFn.SUM)),
+                new Node.Window("1 min", null, null, null, null));
+        io.github.rmansoor.ktra.ir.PlanException path = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> SqlBackend.lower(windowPlan(et, first),
+                        Dialect.FLINK, LowerOptions.streaming(null, null)));
+        assertTrue(path.getMessage().contains("'first' is not one"), path.getMessage());
+        io.github.rmansoor.ktra.ir.PlanException field = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> SqlBackend.lower(windowPlan(
+                        new Node.Window("10 s", "k", null, null, null), null), Dialect.FLINK,
+                        LowerOptions.streaming(null, null)));
+        assertTrue(field.getMessage().contains("must be a date field"), field.getMessage());
+    }
 }

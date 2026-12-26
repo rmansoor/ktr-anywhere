@@ -15,6 +15,10 @@ final class SourceSql {
         String from = f.csvFrom(s, viewName, setup);
         String select = s.fields().stream().map(c -> convert(c, f) + " AS " + Sql.q(c.name()))
                 .collect(Collectors.joining(", "));
+        if (f.hasEventTime(s.id())) {
+            // The event-time column of the source table, read as it is so it stays a time attribute.
+            select += ", " + Sql.q(EventTime.COLUMN);
+        }
         return "SELECT " + select + " FROM " + from;
     }
 

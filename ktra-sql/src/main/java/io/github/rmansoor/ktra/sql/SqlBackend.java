@@ -56,7 +56,10 @@ public final class SqlBackend {
             }
             setup.add(FlinkFlavor.CREATE_FORMAT_FUNCTION);
         }
-        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options, plan.name()) : new SparkFlavor(dialect);
+        EventTime.Setup eventTime = EventTime.of(plan, schemas);
+        schemas = eventTime.schemas();
+        Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options, plan.name(), eventTime.sources())
+                : new SparkFlavor(dialect);
         Lowering lowering = new Lowering(plan, flavor, schemas, setup);
 
         List<SqlProgram.SinkStatement> statements = new ArrayList<>();

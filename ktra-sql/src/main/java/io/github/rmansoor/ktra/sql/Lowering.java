@@ -56,8 +56,14 @@ final class Lowering {
         return Sql.q(ref(plan.inputEdge(n.id(), port).orElseThrow()));
     }
 
+    /**
+     * The fields a node reads. The event-time column ({@link EventTime#COLUMN}) is only passed to the steps that carry
+     * it to a window; any other step does not see it.
+     */
     private List<Field> inSchema(Node n, String port) {
-        return schemas.get(plan.inputEdge(n.id(), port).orElseThrow().from());
+        List<Field> in = schemas.get(plan.inputEdge(n.id(), port).orElseThrow().from());
+        boolean carries = schemas.getOrDefault(n.id(), List.of()).stream().anyMatch(f -> EventTime.hidden(f.name()));
+        return carries ? in : in.stream().filter(f -> !EventTime.hidden(f.name())).toList();
     }
 
     private static String cols(List<Field> fields) {
@@ -102,7 +108,32 @@ final class Lowering {
                 return List.of(new Cte(name, "SELECT " + cols(inSchema(n, Edge.IN)) + " FROM " + in(n, Edge.IN)));
             }
             case Node.GroupBy g -> {
-                return List.of(new Cte(name, groupBy(g)));
+                if (g.window() == null) {
+                    return List.of(new Cte(name, groupBy(g, in(g, Edge.IN), "", "")));
+                }
+                if (!flavor.supportsWindows()) {
+                    throw new io.github.rmansoor.ktra.ir.PlanException(g.id() + ": a window needs a streaming run on "
+                            + "Flink (--target flink --mode streaming)");
+                }
+                Node.Window w = g.window();
+                String time;
+                List<Cte> out = new ArrayList<>();
+                String table;
+                if (w.timeField() == null) {
+                    // Processing time, added just before the window (Flink takes PROCTIME() from a query).
+                    String withTime = name + "_pt";
+                    out.add(new Cte(withTime, "SELECT *, PROCTIME() AS `__ktra_pt` FROM " + in(g, Edge.IN)));
+                    table = Sql.q(withTime);
+                    time = "`__ktra_pt`";
+                } else {
+                    table = in(g, Edge.IN);
+                    time = Sql.q(EventTime.COLUMN);
+                }
+                String from = "TABLE(TUMBLE(TABLE " + table + ", DESCRIPTOR(" + time + "), "
+                        + EventTime.interval(w.size()) + "))";
+                out.add(new Cte(name, groupBy(g, from, "window_start AS " + Sql.q(w.startField())
+                        + ", window_end AS " + Sql.q(w.endField()), "window_start, window_end")));
+                return out;
             }
             case Node.Join j -> {
                 return List.of(new Cte(name, join(j)));
@@ -211,12 +242,20 @@ final class Lowering {
         return out;
     }
 
-    private String groupBy(Node.GroupBy g) {
+    /**
+     * The aggregation of a Group By over {@code from}. A window adds its start and end after the group fields
+     * ({@code windowSelect}) and to the grouping ({@code windowGroup}).
+     */
+    private String groupBy(Node.GroupBy g, String from, String windowSelect, String windowGroup) {
         List<Field> in = inSchema(g, Edge.IN);
         List<String> select = new ArrayList<>();
         for (String f : g.groupFields()) {
             select.add(Sql.q(f));
         }
+        if (!windowSelect.isEmpty()) {
+            select.add(windowSelect);
+        }
+        int offset = g.groupFields().size() + (g.window() == null ? 0 : 2);
         List<Field> out = schemas.get(g.id());
         for (int i = 0; i < g.aggs().size(); i++) {
             Node.Agg a = g.aggs().get(i);
@@ -230,12 +269,16 @@ final class Lowering {
                 case COUNT_ROWS -> "COUNT(*)";
                 case COUNT_DISTINCT -> "COUNT(DISTINCT " + subject + ")";
             };
-            DataType type = out.get(g.groupFields().size() + i).type();
+            DataType type = out.get(offset + i).type();
             select.add("CAST(" + agg + " AS " + flavor.type(type) + ") AS " + Sql.q(a.name()));
         }
-        String groupClause = g.groupFields().isEmpty() ? ""
-                : " GROUP BY " + g.groupFields().stream().map(Sql::q).collect(Collectors.joining(", "));
-        return "SELECT " + String.join(", ", select) + " FROM " + in(g, Edge.IN) + groupClause;
+        List<String> grouping = new ArrayList<>();
+        if (!windowGroup.isEmpty()) {
+            grouping.add(windowGroup);
+        }
+        g.groupFields().forEach(f -> grouping.add(Sql.q(f)));
+        String groupClause = grouping.isEmpty() ? "" : " GROUP BY " + String.join(", ", grouping);
+        return "SELECT " + String.join(", ", select) + " FROM " + from + groupClause;
     }
 
     private String join(Node.Join j) {

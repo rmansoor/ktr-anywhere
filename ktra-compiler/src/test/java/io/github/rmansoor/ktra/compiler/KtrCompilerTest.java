@@ -663,4 +663,40 @@ class KtrCompilerTest {
             assertTrue(e.contains("line ending '" + other + "' is not supported"), e);
         }
     }
+
+    @Test
+    void windowSpecsAreReadAndCheckedByName() {
+        assertEquals(new Node.Window("1 min", null, null, null, null), WindowSpec.parse("1 min"));
+        assertEquals(new Node.Window("10 s", "at", "5 s", "from", "to"),
+                WindowSpec.parse("10 s, time=at, delay=5 s, start=from, end=to"));
+        assertEquals("0 s", WindowSpec.parse("10 s,time=at").delay(), "no delay: none");
+        for (String[] bad : new String[][] {{"10", "number and a unit"}, {"10 s,every=2", "Unknown window setting"},
+            {"10 s,delay=2 s", "needs an event-time field"}, {"10 s,time", "name=value"}, {"1 d", "s, min or h"}}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> WindowSpec.parse(bad[0]));
+            assertTrue(e.getMessage().contains(bad[1]), bad[0] + ": " + e.getMessage());
+        }
+    }
+
+    @Test
+    void aWindowGoesOnItsGroupByAndAddsStartAndEndAfterTheGroupFields() throws IOException {
+        java.nio.file.Path ktr = EXAMPLES.resolve("window/window.ktr");
+        SchemaSidecar sidecar = new SchemaSidecar(SchemaSidecar.CURRENT_VERSION, Map.of(),
+                Map.of("Totals", "1 min"));
+        CompileResult saved = KtrCompiler.compile(ktr, Map.of(), new CompileOptions(sidecar, false, null));
+        assertEquals("1 min", ((Node.GroupBy) saved.plan().node("Totals")).window().size(), "from the .ktra.json");
+        CompileResult r = KtrCompiler.compile(ktr, Map.of(), new CompileOptions(sidecar, false,
+                Map.of("Totals", "10 s,time=at,delay=2 s")));
+        Node.Window w = ((Node.GroupBy) r.plan().node("Totals")).window();
+        assertEquals(new Node.Window("10 s", "at", "2 s", null, null), w, "the run option wins");
+        assertEquals(List.of("kind", "window_start", "window_end", "total", "events"),
+                SchemaInference.infer(r.plan()).get("Totals").stream().map(Field::name).toList());
+        CompileResult wrong = KtrCompiler.compile(ktr, Map.of(), new CompileOptions(null, false,
+                Map.of("Positive", "1 min", "Nope", "1 min")));
+        String e = wrong.diagnostics().toString();
+        assertTrue(e.contains("'Positive', which is not a Group By") && e.contains("'Nope'"), e);
+        CompileResult badSpec = KtrCompiler.compile(ktr, Map.of(), new CompileOptions(null, false,
+                Map.of("Totals", "soon")));
+        assertTrue(badSpec.diagnostics().toString().contains("Window: the window size 'soon'"),
+                badSpec.diagnostics().toString());
+    }
 }

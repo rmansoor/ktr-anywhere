@@ -21,7 +21,7 @@ final class ConcatSql {
     static String select(Node.Concat c, List<Field> in, Flavor f) {
         List<Field> used = new ArrayList<>();
         if (c.fields().isEmpty()) {
-            used.addAll(in);
+            in.stream().filter(x -> !EventTime.hidden(x.name())).forEach(used::add);
         } else {
             for (Node.ConcatField cf : c.fields()) {
                 used.add(in.stream().filter(x -> x.name().equals(cf.name())).findFirst().orElseThrow());

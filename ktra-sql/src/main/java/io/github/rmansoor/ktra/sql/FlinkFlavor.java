@@ -25,14 +25,31 @@ final class FlinkFlavor implements Flavor {
 
     private final LowerOptions options;
     private final String planName;
+    /** Sources that feed an event-time window, by node id. */
+    private final java.util.Map<String, EventTime> eventTimes;
 
     FlinkFlavor(LowerOptions options) {
         this(options, "plan");
     }
 
     FlinkFlavor(LowerOptions options, String planName) {
+        this(options, planName, java.util.Map.of());
+    }
+
+    FlinkFlavor(LowerOptions options, String planName, java.util.Map<String, EventTime> eventTimes) {
         this.options = options;
         this.planName = planName;
+        this.eventTimes = eventTimes;
+    }
+
+    @Override
+    public boolean supportsWindows() {
+        return streaming();
+    }
+
+    @Override
+    public boolean hasEventTime(String sourceId) {
+        return eventTimes.containsKey(sourceId);
     }
 
     /**
@@ -245,6 +262,15 @@ final class FlinkFlavor implements Flavor {
     public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
         String table = Sql.q("src_" + viewName);
         String cols = s.fields().stream().map(f -> Sql.q(f.name()) + " STRING").collect(Collectors.joining(", "));
+        EventTime et = eventTimes.get(s.id());
+        if (et != null) {
+            // The event time is the date field, read with its own format, and the watermark trails it by the delay.
+            Node.CsvField f = s.fields().stream().filter(x -> x.name().equals(et.field())).findFirst().orElseThrow();
+            String text = "NULLIF(" + trim(f.trim(), Sql.q(f.name())) + ", '')";
+            String value = f.format() == null ? "CAST(" + text + " AS TIMESTAMP(3))" : toTimestamp(text, f.format());
+            cols += ", " + Sql.q(EventTime.COLUMN) + " AS " + value + ", WATERMARK FOR " + Sql.q(EventTime.COLUMN)
+                    + " AS " + Sql.q(EventTime.COLUMN) + " - " + EventTime.interval(et.delay());
+        }
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
                 + str(s.path()) + ", " + csvOptions(s.delimiter(), s.enclosure())
                 + (s.header() ? ", 'csv.ignore-first-line' = 'true'" : "")
@@ -309,6 +335,12 @@ final class FlinkFlavor implements Flavor {
                     select.add(epochMillis("`ts_`") + " AS " + out);
                 }
             }
+        }
+        EventTime et = eventTimes.get(s.id());
+        if (et != null) {
+            // The Kafka timestamp is the event time; the watermark trails it by the delay.
+            cols.add("WATERMARK FOR `ts_` AS `ts_` - " + EventTime.interval(et.delay()));
+            select.add("`ts_` AS " + Sql.q(EventTime.COLUMN));
         }
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + String.join(", ", cols) + ") WITH ("
                 + String.join(", ", opts) + ")");

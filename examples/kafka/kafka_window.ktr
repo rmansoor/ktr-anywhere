@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>kafka_window</name>
+    <description>Reads a topic, upper-cases the messages in a sub-transformation, writes them to another topic and to a file.</description>
+    <parameters>
+      <parameter><name>BOOTSTRAP</name><default_value>localhost:9092</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-kafka-out</default_value></parameter>
+    </parameters>
+  </info>
+  <order>
+    <hop><from>Kafka Consumer</from><to>Count</to><enabled>Y</enabled></hop>
+    <hop><from>Count</from><to>Out</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Kafka Consumer</name>
+    <type>KafkaConsumerInput</type>
+    <copies>1</copies>
+    <distribute>N</distribute>
+    <clusterName/>
+    <topic>ktra_in</topic>
+    <consumerGroup>ktra-window</consumerGroup>
+    <transformationPath>${Internal.Entry.Current.Directory}/kafka_sub.ktr</transformationPath>
+    <batchSize>1000</batchSize>
+    <batchDuration>1000</batchDuration>
+    <connectionType>DIRECT</connectionType>
+    <directBootstrapServers>${BOOTSTRAP}</directBootstrapServers>
+    <OutputField kafkaName="key" type="String">Key</OutputField>
+    <OutputField kafkaName="message" type="String">Message</OutputField>
+    <OutputField kafkaName="topic" type="String">Topic</OutputField>
+    <OutputField kafkaName="partition" type="Integer">Partition</OutputField>
+    <OutputField kafkaName="offset" type="Integer">Offset</OutputField>
+    <OutputField kafkaName="timestamp" type="Integer">Timestamp</OutputField>
+    <advancedConfig>
+      <option property="auto.offset.reset" value="earliest" />
+      <option property="security.protocol" value="PLAINTEXT" />
+    </advancedConfig>
+    <SUB_STEP>Upper</SUB_STEP>
+    <PARALLELISM>1</PARALLELISM>
+    <prefetchMessageCount>100000</prefetchMessageCount>
+    <AUTO_COMMIT>Y</AUTO_COMMIT>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Count</name>
+    <type>GroupBy</type>
+    <copies>1</copies>
+    <all_rows>N</all_rows>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field><name>Key</name></field>
+    </group>
+    <fields>
+      <field><aggregate>n</aggregate><subject>Key</subject><type>COUNT_ALL</type></field>
+    </fields>
+    <ignore_aggregate>N</ignore_aggregate>
+    <field_ignore/>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>grp</prefix>
+    <add_linenr>N</add_linenr>
+    <linenr_fieldname/>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Out</name>
+    <type>TextFileOutput</type>
+    <copies>1</copies>
+    <separator>;</separator>
+    <enclosure>"</enclosure>
+    <header>N</header>
+    <format>UNIX</format>
+    <file><name>${OUTPUT_DIR}</name><extention/></file>
+    <fields/>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <compression>None</compression>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>480</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>
