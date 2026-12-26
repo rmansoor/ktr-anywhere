@@ -27,7 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class FlinkSemanticsTest {
 
     private static void execute(Plan plan) {
-        SqlProgram program = SqlBackend.lower(plan, Dialect.FLINK);
+        execute(plan, io.github.rmansoor.ktra.sql.LowerOptions.batch());
+    }
+
+    private static void execute(Plan plan, io.github.rmansoor.ktra.sql.LowerOptions options) {
+        SqlProgram program = SqlBackend.lower(plan, Dialect.FLINK, options);
         TableEnvironment env = TableEnvironment.create(EnvironmentSettings.inBatchMode());
         env.getConfig().set("parallelism.default", "2");
         program.setup().forEach(env::executeSql);
@@ -170,20 +174,26 @@ class FlinkSemanticsTest {
      */
     private void numbersAreFormattedAsDecimalFormatFormatsThem(Path dir, DataType type, List<String> values)
             throws IOException {
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir, type, values, PATTERNS, false);
+    }
+
+    private void numbersAreFormattedAsDecimalFormatFormatsThem(Path dir, DataType type, List<String> values,
+                                                               List<String> patterns, boolean functions)
+            throws IOException {
         Files.createDirectories(dir);
         StringBuilder csv = new StringBuilder("id");
         List<Node.CsvField> fields = new ArrayList<>(List.of(new Node.CsvField("id", DataType.INTEGER, null,
                 Node.Trim.NONE)));
         List<Node.OutputField> options = new ArrayList<>(List.of(new Node.OutputField("id", null, null, null)));
-        for (int p = 0; p < PATTERNS.size(); p++) {
+        for (int p = 0; p < patterns.size(); p++) {
             csv.append(",p").append(p);
             fields.add(new Node.CsvField("p" + p, type, null, Node.Trim.NONE));
-            options.add(new Node.OutputField("p" + p, PATTERNS.get(p), null, null));
+            options.add(new Node.OutputField("p" + p, patterns.get(p), null, null));
         }
         csv.append('\n');
         for (int r = 0; r < values.size(); r++) {
             csv.append(r);
-            for (int p = 0; p < PATTERNS.size(); p++) {
+            for (int p = 0; p < patterns.size(); p++) {
                 csv.append(',').append(values.get(r));
             }
             csv.append('\n');
@@ -192,20 +202,24 @@ class FlinkSemanticsTest {
         Node.CsvSource source = new Node.CsvSource("in", dir.resolve("in.csv").toString(), ",", "\"", true, fields);
         List<String> names = options.stream().map(Node.OutputField::name).toList();
         Node sink = new Node.TextSink("out", dir.resolve("out").toString(), ";", "\"", false, names, options);
-        execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(source, sink), List.of(Edge.of("in", "out"))));
+        execute(new Plan(Plan.CURRENT_VERSION, "t", List.of(source, sink), List.of(Edge.of("in", "out"))),
+                io.github.rmansoor.ktra.sql.LowerOptions.batch().withFlinkFunctions(functions, null));
         List<String> mismatches = new ArrayList<>();
         for (String line : lines(dir.resolve("out"))) {
             List<String> cells = FlinkExamplesParityTest.fields(line);
             String value = values.get(Integer.parseInt(cells.get(0)));
-            for (int p = 0; p < PATTERNS.size(); p++) {
-                java.text.DecimalFormat df = new java.text.DecimalFormat(PATTERNS.get(p));
+            for (int p = 0; p < patterns.size(); p++) {
+                java.text.DecimalFormat df = new java.text.DecimalFormat(patterns.get(p));
                 String want = switch (type) {
                     case INTEGER -> df.format(Long.parseLong(value));
                     case BIGNUMBER -> df.format(new java.math.BigDecimal(value));
-                    default -> df.format(new java.math.BigDecimal(Double.toString(Double.parseDouble(value))));
+                    // Without the functions a double is rounded on its decimal text (CWDI-431); with them, on its
+                    // binary value, as Kettle does.
+                    default -> functions ? df.format(Double.parseDouble(value))
+                            : df.format(new java.math.BigDecimal(Double.toString(Double.parseDouble(value))));
                 };
                 if (!want.equals(cells.get(p + 1))) {
-                    mismatches.add(value + " with [" + PATTERNS.get(p) + "]: DecimalFormat '" + want + "', Flink '"
+                    mismatches.add(value + " with [" + patterns.get(p) + "]: DecimalFormat '" + want + "', Flink '"
                             + cells.get(p + 1) + "'");
                 }
             }
@@ -243,5 +257,23 @@ class FlinkSemanticsTest {
     void bigNumbersAreFormattedAsKettleFormatsThem(@TempDir Path dir) throws IOException {
         numbersAreFormattedAsDecimalFormatFormatsThem(dir, DataType.BIGNUMBER, List.of("2.675", "0.125", "-0.0005",
                 "12345678901234567.125", "0", "-7.25", "0.005"));
+    }
+
+    /** Patterns the SQL subset refuses, which the functions take: percent, exponent, quoted text. */
+    private static final List<String> ALL_PATTERNS = new ArrayList<>(PATTERNS);
+
+    static {
+        ALL_PATTERNS.addAll(List.of("0%", "0.00E0", "'#'0", "#,##0.00 'kg'"));
+    }
+
+    /** With the ktra Flink functions every value and pattern is exactly what Kettle writes, 2.675 included. */
+    @Test
+    void withTheFlinkFunctionsNumbersAreExactlyWhatKettleWrites(@TempDir Path dir) throws IOException {
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir.resolve("n"), DataType.NUMBER, List.of("2.675", "0.125",
+                "1.115", "-0.0005", "999.995", "1234567.891", "0.285", "0", "1e-7", "-2.5"), ALL_PATTERNS, true);
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir.resolve("i"), DataType.INTEGER, List.of("42", "-7",
+                "9007199254740993", "0"), ALL_PATTERNS, true);
+        numbersAreFormattedAsDecimalFormatFormatsThem(dir.resolve("b"), DataType.BIGNUMBER, List.of("2.675",
+                "12345678901234567.125", "-0.0005", "0"), ALL_PATTERNS, true);
     }
 }

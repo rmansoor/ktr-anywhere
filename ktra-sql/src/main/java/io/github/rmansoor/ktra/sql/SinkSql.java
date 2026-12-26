@@ -44,10 +44,48 @@ final class SinkSql {
         return select;
     }
 
-    /** The type a column has in the written text table: a rendered column is already text. */
-    static DataType writtenType(Node.TextSink sink, List<Field> inSchema, String name) {
-        ValueText.Meta m = meta(sink, inSchema, name);
-        return ValueText.needsRendering(m) ? DataType.STRING : m.type();
+    /**
+     * A SELECT of finished text, enclosed as Kettle's Text File Output encloses: a value that contains the separator or
+     * the enclosure is put in enclosures, with enclosures inside it doubled; an empty value is written bare. For a
+     * writer whose own quoting is off (Flink's CSV writer quotes far more than Kettle does).
+     *
+     * <p>Each value is rendered once in an inner query, and the outer query encloses it, so no expression is repeated.
+     * The sort keys are carried as their own columns of the inner query.
+     */
+    static String textSelect(Node.TextSink sink, List<Field> inSchema, String input, List<Node.SortKey> order,
+                             Flavor f) {
+        List<String> inner = new ArrayList<>();
+        List<String> outer = new ArrayList<>();
+        String enc = sink.enclosure() == null ? "" : sink.enclosure();
+        for (String name : columns(sink, inSchema)) {
+            String col = "s." + Sql.q(name);
+            ValueText.Meta m = meta(sink, inSchema, name);
+            String text = ValueText.needsRendering(m) ? ValueText.of(col, m, f)
+                    : m.type() == DataType.STRING ? col : "CAST(" + col + " AS STRING)";
+            inner.add(text + " AS " + Sql.q(name));
+            String t = "t." + Sql.q(name);
+            if (enc.isEmpty()) {
+                outer.add(t + " AS " + Sql.q(name));
+            } else {
+                String needed = "COALESCE(" + f.contains(t, f.str(sink.delimiter())) + ", FALSE) OR COALESCE("
+                        + f.contains(t, f.str(enc)) + ", FALSE)";
+                String quoted = "CONCAT(" + f.str(enc) + ", REPLACE(" + t + ", " + f.str(enc) + ", " + f.str(enc + enc)
+                        + "), " + f.str(enc) + ")";
+                outer.add("CASE WHEN CHAR_LENGTH(" + t + ") > 0 AND (" + needed + ") THEN " + quoted + " ELSE " + t
+                        + " END AS " + Sql.q(name));
+            }
+        }
+        List<String> orderBy = new ArrayList<>();
+        for (int i = 0; i < order.size(); i++) {
+            Node.SortKey k = order.get(i);
+            String col = "s." + Sql.q(k.field());
+            boolean isText = inSchema.stream().anyMatch(x -> x.name().equals(k.field()) && x.type() == DataType.STRING);
+            String alias = Sql.q("__ktra_order_" + i);
+            inner.add((isText && !k.caseSensitive() ? "lower(" + col + ")" : col) + " AS " + alias);
+            orderBy.add("t." + alias + (k.ascending() ? " ASC NULLS FIRST" : " DESC NULLS LAST"));
+        }
+        return "SELECT " + String.join(", ", outer) + " FROM (SELECT " + String.join(", ", inner) + " FROM "
+                + Sql.q(input) + " s) t" + (orderBy.isEmpty() ? "" : " ORDER BY " + String.join(", ", orderBy));
     }
 
     static String orderBy(List<Node.SortKey> order, List<Field> schema) {

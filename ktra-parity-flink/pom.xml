@@ -26,6 +26,13 @@
       <artifactId>ktra-sql</artifactId>
     </dependency>
     <dependency>
+      <!-- On the classpath of the local Flink, as when the jar is in Flink's lib folder. -->
+      <groupId>io.github.rmansoor.ktra</groupId>
+      <artifactId>ktra-flink-functions</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.apache.flink</groupId>
       <artifactId>flink-table-api-java</artifactId>
       <version>${flink.version}</version>

@@ -38,10 +38,15 @@ class FlinkExamplesParityTest {
     }
 
     private static void run(String example, String ktr) throws IOException {
+        run(example, ktr, io.github.rmansoor.ktra.sql.LowerOptions.batch());
+    }
+
+    private static void run(String example, String ktr, io.github.rmansoor.ktra.sql.LowerOptions options)
+            throws IOException {
         Path dir = EXAMPLES.resolve(example);
         SqlProgram program = SqlBackend.lower(KtrCompiler.compile(dir.resolve(ktr), Map.of(
                 "INPUT_DIR", dir.toString(), "OUTPUT_DIR", OUT.resolve(example).toString())).planOrThrow(),
-                Dialect.FLINK);
+                Dialect.FLINK, options);
         TableEnvironment env = TableEnvironment.create(EnvironmentSettings.inBatchMode());
         env.getConfig().set("parallelism.default", "2");
         program.setup().forEach(env::executeSql);
@@ -90,12 +95,12 @@ class FlinkExamplesParityTest {
         return out;
     }
 
-    private static List<List<String>> rows(List<String> lines) {
-        return lines.stream().map(FlinkExamplesParityTest::fields).toList();
-    }
 
-    private static List<List<String>> sortedRows(List<String> lines) {
-        return rows(lines).stream().sorted(java.util.Comparator.comparing(Object::toString)).toList();
+    /**
+     * The lines, sorted. Lines are compared as text, as Kettle wrote them, so the enclosing of values is checked too.
+     */
+    private static List<String> sortedRows(List<String> lines) {
+        return lines.stream().sorted().toList();
     }
 
     private static List<String> expectedBody(String example, String file) throws IOException {
@@ -121,7 +126,7 @@ class FlinkExamplesParityTest {
     @Test
     void ordersTotalsMatchAndKeepTheSortOrder() throws IOException {
         run("orders", "orders.ktr");
-        assertEquals(rows(expectedBody("orders", "customer_totals")), rows(actual("orders", "customer_totals")));
+        assertEquals(expectedBody("orders", "customer_totals"), actual("orders", "customer_totals"));
     }
 
     @Test
@@ -155,17 +160,23 @@ class FlinkExamplesParityTest {
     @Test
     void concatenatedLinesMatch() throws IOException {
         run("concat", "concat.ktr");
-        List<List<String>> exp = expectedBody("concat", "concat_people").stream()
-                .map(l -> fields(l, '|', '\'')).sorted(java.util.Comparator.comparing(Object::toString)).toList();
-        List<List<String>> act = actual("concat", "concat_people").stream()
-                .map(l -> fields(l, '|', '\'')).sorted(java.util.Comparator.comparing(Object::toString)).toList();
-        assertEquals(exp, act);
+        assertEquals(sortedRows(expectedBody("concat", "concat_people")),
+                sortedRows(actual("concat", "concat_people")));
     }
 
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {
         run("formats", "formats.ktr");
+        for (String name : List.of("plain", "listed", "counts", "more")) {
+            assertEquals(sortedRows(expectedBody("formats", name)), sortedRows(actual("formats", name)), name);
+        }
+    }
+
+    /** The same with the ktra Flink functions (DecimalFormat), as with --flink-functions true. */
+    @Test
+    void withTheFlinkFunctionsTheFormatsExampleMatchesKettleToo() throws IOException {
+        run("formats", "formats.ktr", io.github.rmansoor.ktra.sql.LowerOptions.batch().withFlinkFunctions(true, null));
         for (String name : List.of("plain", "listed", "counts", "more")) {
             assertEquals(sortedRows(expectedBody("formats", name)), sortedRows(actual("formats", name)), name);
         }

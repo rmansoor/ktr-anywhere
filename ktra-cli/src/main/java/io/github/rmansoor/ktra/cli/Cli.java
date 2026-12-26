@@ -89,6 +89,12 @@ public final class Cli {
               --kafka-delivery at-least-once|exactly-once
                                    The guarantee of Kafka Producer Output on Flink. Default at-least-once.
                                    exactly-once needs --mode streaming, and readers need isolation.level=read_committed.
+              --flink-functions-jar PATH
+                                   Flink: add ktra-flink-functions.jar to the session (a path or URL the SQL Gateway
+                                   can read). Numbers are then written exactly as Kettle writes them, with any
+                                   DecimalFormat pattern. Without it, common patterns are written out in SQL.
+              --flink-functions true
+                                   The same, when the jar is already in Flink's lib folder.
               --kafka-transactional-id-prefix P
                                    exactly-once: the start of the Kafka transactional IDs. Default ktra-<name of the
                                    transformation>. It must stay the same when the job restarts, and differ between
@@ -250,8 +256,13 @@ public final class Cli {
         LowerOptions base = streaming
                 ? LowerOptions.streaming(opts.get("monitor-interval"), opts.get("rollover-interval"))
                 : LowerOptions.batch();
+        String functions = opts.getOrDefault("flink-functions", "false");
+        if (!functions.equals("true") && !functions.equals("false")) {
+            throw new IllegalArgumentException("--flink-functions must be true or false");
+        }
         return base.withKafka(LowerOptions.KafkaDelivery.parse(opts.get("kafka-delivery")),
-                opts.get("kafka-transactional-id-prefix"));
+                opts.get("kafka-transactional-id-prefix"))
+                .withFlinkFunctions(functions.equals("true"), opts.get("flink-functions-jar"));
     }
 
     /**

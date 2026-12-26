@@ -49,9 +49,9 @@ public final class TargetStore {
             "secret-ref", "timeout-minutes", "allow-host-mismatch", "allow-foreign-connections");
     private static final Set<String> FLINK_KEYS = Set.of("gateway", "gateway-token-ref", "allow-insecure-http",
             "parallelism", "mode", "monitor-interval", "rollover-interval", "checkpoint-interval", "timeout-minutes",
-            "kafka-delivery", "kafka-transactional-id-prefix");
+            "kafka-delivery", "kafka-transactional-id-prefix", "flink-functions", "flink-functions-jar");
     private static final Set<String> BOOLEAN_KEYS = Set.of("allow-host-mismatch", "allow-foreign-connections",
-            "allow-insecure-http");
+            "allow-insecure-http", "flink-functions");
 
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 

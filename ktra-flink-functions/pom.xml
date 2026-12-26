@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.rmansoor.ktra</groupId>
+    <artifactId>ktra-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>ktra-flink-functions</artifactId>
+  <name>ktra-flink-functions</name>
+  <description>
+    Flink SQL functions that format values the way Kettle does, for exact Kettle text output on Flink. Put the jar in
+    Flink's lib folder, or give it to ktra with --flink-functions-jar.
+  </description>
+
+  <properties>
+    <flink.version>2.4.0</flink.version>
+    <!-- Runs inside a Flink cluster, which may run on Java 17. -->
+    <maven.compiler.release>17</maven.compiler.release>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.flink</groupId>
+      <artifactId>flink-table-common</artifactId>
+      <version>${flink.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>ktra-flink-functions</finalName>
+  </build>
+</project>

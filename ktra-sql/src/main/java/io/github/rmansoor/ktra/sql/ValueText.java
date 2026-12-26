@@ -27,6 +27,9 @@ import io.github.rmansoor.ktra.ir.PlanException;
 final class ValueText {
 
     static final String DATE_MASK = "yyyy/MM/dd HH:mm:ss.SSS";
+    /** Kettle's default masks (ValueMetaBase.DEFAULT_NUMBER_FORMAT_MASK and DEFAULT_BIG_NUMBER_FORMAT_MASK). */
+    static final String DEFAULT_NUMBER_MASK = "####0.0#########;-####0.0#########";
+    static final String DEFAULT_BIG_NUMBER_MASK = "######0.0###################;-######0.0###################";
 
     /**
      * What a value is written with.
@@ -82,6 +85,9 @@ final class ValueText {
                 String pattern = m.mask() != null ? m.mask() : m.length() == null ? null
                         : m.type() == DataType.INTEGER ? integerPattern(m.length())
                         : numberPattern(m.length(), m.precision());
+                if (pattern == null && f.exactDefaultNumbers() && m.type() != DataType.INTEGER) {
+                    pattern = m.type() == DataType.NUMBER ? DEFAULT_NUMBER_MASK : DEFAULT_BIG_NUMBER_MASK;
+                }
                 if (pattern == null) {
                     yield defaultNumber(col, m.type());
                 }

@@ -43,6 +43,15 @@ interface Flavor {
      */
     String formatNumber(String col, io.github.rmansoor.ktra.ir.DataType type, String pattern);
 
+    /**
+     * True when numbers without a mask or length are written with {@link #formatNumber} and Kettle's default masks,
+     * which is exact. Otherwise they are written with a decimal cast, which can differ from Kettle on a tie in the
+     * tenth decimal.
+     */
+    default boolean exactDefaultNumbers() {
+        return false;
+    }
+
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 

@@ -137,13 +137,32 @@ final class FlinkFlavor implements Flavor {
      * subpattern, text around the number. The value is rounded half-even, as DecimalFormat does; a number is scaled
      * as a DOUBLE, a big number as a DECIMAL. FlinkSemanticsTest compares the result with DecimalFormat.
      */
+    /** Registers the DecimalFormat function of ktra-flink-functions (see {@link LowerOptions#flinkFunctions()}). */
+    static final String CREATE_FORMAT_FUNCTION = "CREATE TEMPORARY SYSTEM FUNCTION IF NOT EXISTS ktra_format_number "
+            + "AS 'io.github.rmansoor.ktra.flink.functions.FormatNumber' LANGUAGE JAVA";
+
+    @Override
+    public boolean exactDefaultNumbers() {
+        return options.flinkFunctions();
+    }
+
     @Override
     public String formatNumber(String col, DataType type, String pattern) {
+        if (options.flinkFunctions()) {
+            // A double keeps its binary value, an integer is a BIGINT, a big number is passed as its decimal text.
+            String arg = switch (type) {
+                case INTEGER -> "CAST(" + col + " AS BIGINT)";
+                case BIGNUMBER -> "CAST(" + col + " AS STRING)";
+                default -> "CAST(" + col + " AS DOUBLE)";
+            };
+            return "ktra_format_number(" + arg + ", " + str(pattern) + ")";
+        }
         DecimalPattern p = DecimalPattern.parse(pattern);
         if (p == null) {
             throw new io.github.rmansoor.ktra.ir.PlanException("The number format '" + pattern + "' is not supported "
-                    + "on Flink. Supported: digits (0 and #), grouping (,), decimals (.), a negative subpattern (;) and "
-                    + "plain text around the number");
+                    + "on Flink without the ktra Flink functions. Supported: digits (0 and #), grouping (,), decimals "
+                    + "(.), a negative subpattern (;) and plain text around the number. With --flink-functions-jar (or "
+                    + "the jar in Flink's lib and --flink-functions true) every DecimalFormat pattern works");
         }
         String digits;
         if (type == DataType.INTEGER) {
@@ -365,17 +384,18 @@ final class FlinkFlavor implements Flavor {
                     + "header is left out"));
         }
         String table = Sql.q("sink_" + sinkName);
-        String cols = SinkSql.columns(sink, inSchema).stream()
-                .map(n -> Sql.q(n) + " " + type(SinkSql.writtenType(sink, inSchema, n)))
+        // Every column is finished text, enclosed by ktra as Kettle encloses. Flink's CSV writer would quote any value
+        // with a space, a point, a minus or a comma, so its quoting is off.
+        String cols = SinkSql.columns(sink, inSchema).stream().map(n -> Sql.q(n) + " STRING")
                 .collect(Collectors.joining(", "));
         setup.add("CREATE TEMPORARY TABLE " + table + " (" + cols + ") WITH ('connector' = 'filesystem', 'path' = "
-                + str(sink.path()) + ", " + csvOptions(sink.delimiter(), sink.enclosure())
+                + str(sink.path()) + ", 'format' = 'csv', 'csv.field-delimiter' = " + str(sink.delimiter())
+                + ", 'csv.disable-quote-character' = 'true'"
                 + (order.isEmpty() ? "" : ", 'sink.parallelism' = '1'")
                 + (streaming() ? ", 'sink.rolling-policy.rollover-interval' = " + str(options.rolloverInterval())
                 + ", 'sink.rolling-policy.check-interval' = '5 s'" : "") + ")");
         return "INSERT " + (streaming() ? "INTO " : "OVERWRITE ") + table + "\n"
                 + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
-                + "SELECT " + String.join(", ", SinkSql.selectList(sink, inSchema, this))
-                + " FROM " + Sql.q(input) + " s" + SinkSql.orderBy(order, inSchema);
+                + SinkSql.textSelect(sink, inSchema, input, order, this);
     }
 }

@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KTRA_JAR="${2:-$ROOT/ktra-cli/target/ktra.jar}"
 CONNECTOR_VERSION="4.0.1-2.0"
 CONNECTOR_URL="https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-kafka/$CONNECTOR_VERSION/flink-sql-connector-kafka-$CONNECTOR_VERSION.jar"
-IMAGE="apache/kafka:3.9.0"
+IMAGE="${KAFKA_IMAGE:-apache/kafka:3.9.1}"
 BROKER="ktra-kafka-test"
 [ -x "$FLINK_HOME/bin/start-cluster.sh" ] || { echo "No Flink in $FLINK_HOME" >&2; exit 2; }
 [ -f "$KTRA_JAR" ] || { echo "Build first: mvn -DskipTests package ($KTRA_JAR is missing)" >&2; exit 2; }

@@ -25,6 +25,7 @@
     <module>ktra-compiler</module>
     <module>ktra-sql</module>
     <module>ktra-parity</module>
+    <module>ktra-flink-functions</module>
     <module>ktra-parity-flink</module>
     <module>ktra-databricks</module>
     <module>ktra-flink</module>

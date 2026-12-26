@@ -310,10 +310,18 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
     ` 00015.50`. Without either: plain digits for an integer, and at least one and at most 10 decimals for a number,
     never scientific (`1e7` is `10000000.0`).
   - Dates with the mask, else `yyyy/MM/dd HH:mm:ss.SSS`. Booleans `Y`/`N`, or `true`/`false` with a length of 3 or more.
-  - On Spark this uses `format_number`, which gives what DecimalFormat gives. Flink SQL has no such function, so ktra
-    writes common patterns out (digits, grouping, decimals, a negative subpattern, text around the number) and
-    refuses other masks by name. On Flink a number (double) is rounded on its decimal text: `2.675` with two decimals
-    is `2.68` on Flink and `2.67` in Kettle, which rounds the binary value. Integers and big numbers are exact.
+  - A value is enclosed only when it contains the separator or the enclosure, with enclosures inside it doubled, as in
+    Kettle. On Flink ktra does this itself, because Flink's CSV writer would quote any value with a space, a point, a
+    minus or a comma.
+  - On Spark this uses `format_number`, which gives what DecimalFormat gives (`SparkNumberFormatTest`).
+  - On Flink, give ktra the jar `ktra-flink-functions.jar` (built in `ktra-flink-functions/target`):
+    `--flink-functions-jar PATH` adds it to the SQL Gateway session, and Flink ships it with the job. The path or URL
+    must be readable by the gateway. If the jar is in Flink's `lib` folder instead, use `--flink-functions true`.
+    Both can be saved on a target. Numbers are then written by DecimalFormat, exactly as Kettle writes them, with any
+    pattern. Without the jar, ktra writes common patterns out in SQL (digits, grouping, decimals, a negative
+    subpattern, text around the number) and refuses other masks by name. Then a number (double) is rounded on its
+    decimal text: `2.675` with two decimals is `2.68`, where Kettle writes `2.67`. Integers and big numbers are exact
+    either way.
   - Number rules assume a point as the decimal separator. Other decimal or grouping symbols in the output are refused.
 - A sort followed only by row-wise steps keeps its order in the output. After a join the order is lost, and `ktra`
   warns.
@@ -339,7 +347,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Roadmap
 
-1. Empty lines in a CSV file on Flink (CWDI-428). Exact number rounding on Flink for decimal-text ties.
+1. Empty lines in a CSV file on Flink (CWDI-428).
 2. Streaming, next: windows for Group By, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
 3. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
@@ -359,7 +367,7 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 | `ktra-spoon` | Spoon plugin for PDI 10.1. Not in the default build: `-Pspoon -Dpdi.home=...` |
 | `ktra-parity` | runs the examples and the Kettle-rule cases on a local Spark and checks the output |
 | `ktra-parity-flink` | the same on a local Flink |
-| `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `kettle-defaults.sh`: adds Kettle's default values to the steps of a hand-written `.ktr`, so Spoon and Pan can open and run it. `flink-restart-test.sh`, `kafka-test.sh` and `kafka-secure-test.sh`: restart and Kafka checks on a real Flink cluster |
+| `scripts` | `kettle-goldens.sh`: expected output from a real Kettle. `kettle-defaults.sh`: adds Kettle's default values to the steps of a hand-written `.ktr`, so Spoon and Pan can open and run it. `flink-restart-test.sh`, `kafka-test.sh`, `kafka-secure-test.sh` and `flink-functions-test.sh`: restart, Kafka and Kettle number formatting checks on a real Flink cluster |
 | `examples` | sample transformations, data and expected output |
 
 ## License

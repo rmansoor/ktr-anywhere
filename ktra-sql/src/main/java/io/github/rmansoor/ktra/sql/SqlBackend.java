@@ -50,6 +50,12 @@ public final class SqlBackend {
             }
             diags.addAll(rules);
         }
+        if (dialect == Dialect.FLINK && options.flinkFunctions()) {
+            if (options.flinkFunctionsJar() != null) {
+                setup.add("ADD JAR '" + options.flinkFunctionsJar() + "'");
+            }
+            setup.add(FlinkFlavor.CREATE_FORMAT_FUNCTION);
+        }
         Flavor flavor = dialect == Dialect.FLINK ? new FlinkFlavor(options, plan.name()) : new SparkFlavor(dialect);
         Lowering lowering = new Lowering(plan, flavor, schemas, setup);
 

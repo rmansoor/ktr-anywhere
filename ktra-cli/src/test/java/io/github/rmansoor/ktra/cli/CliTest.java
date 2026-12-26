@@ -98,4 +98,19 @@ class CliTest {
         assertEquals(2, run("stop", "abc").code());
         assertEquals(2, run("jobs").code());
     }
+
+    @Test
+    void theFlinkFunctionsJarIsAddedAndUsedForNumbers() {
+        Result r = run("sql", "../examples/formats/formats.ktr", "--dialect", "flink", "--flink-functions-jar",
+                "/opt/ktra/ktra-flink-functions.jar");
+        assertEquals(0, r.code(), r.err());
+        assertTrue(r.out().startsWith("ADD JAR '/opt/ktra/ktra-flink-functions.jar';"), r.out());
+        assertTrue(r.out().contains("CREATE TEMPORARY SYSTEM FUNCTION IF NOT EXISTS ktra_format_number AS "
+                + "'io.github.rmansoor.ktra.flink.functions.FormatNumber' LANGUAGE JAVA"), r.out());
+        assertTrue(r.out().contains("ktra_format_number(CAST(s.`i_mask` AS BIGINT), '#,##0')"), r.out());
+        Result without = run("sql", "../examples/formats/formats.ktr", "--dialect", "flink");
+        assertTrue(!without.out().contains("ktra_format_number") && !without.out().contains("ADD JAR"));
+        assertEquals(1, run("sql", "../examples/formats/formats.ktr", "--dialect", "flink", "--flink-functions",
+                "yes").code());
+    }
 }
