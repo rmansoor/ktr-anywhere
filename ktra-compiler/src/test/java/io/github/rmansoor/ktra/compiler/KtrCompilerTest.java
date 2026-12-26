@@ -127,6 +127,36 @@ class KtrCompilerTest {
     }
 
     @Test
+    void distributeIsReadAsKettleReadsIt() {
+        // Checked against XMLHandler.getTagValue and StepMeta.loadXML in PDI 10.1.
+        assertTrue(KtrCompiler.distributes(null));
+        assertTrue(KtrCompiler.distributes(""));
+        assertTrue(KtrCompiler.distributes("Y"));
+        assertTrue(KtrCompiler.distributes("y"));
+        assertFalse(KtrCompiler.distributes("N"));
+        assertFalse(KtrCompiler.distributes("yes"));
+        assertFalse(KtrCompiler.distributes(" Y "));
+    }
+
+    @Test
+    void aMissingDistributeTagMeansDistribute() {
+        String xml = """
+                <transformation>
+                  <order>
+                    <hop><from>A</from><to>B</to><enabled>Y</enabled></hop>
+                    <hop><from>A</from><to>C</to><enabled>Y</enabled></hop>
+                  </order>
+                  <step><name>A</name><type>CsvInput</type><filename>/x.csv</filename>
+                    <header>N</header><fields><field><name>a</name><type>String</type></field></fields></step>
+                  <step><name>B</name><type>TextFileOutput</type><file><name>/b</name></file></step>
+                  <step><name>C</name><type>TextFileOutput</type><file><name>/c</name></file></step>
+                </transformation>""";
+        CompileResult r = compileXml(xml);
+        assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
+                && d.message().contains("distribute")), r.diagnostics().toString());
+    }
+
+    @Test
     void groupByWithoutSortedInputWarns() {
         String xml = """
                 <transformation>

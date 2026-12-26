@@ -81,6 +81,14 @@ public final class KtrCompiler {
     record StepInfo(String name, String type, Element el, boolean distribute) {
     }
 
+    /**
+     * Whether a step distributes its rows, read as StepMeta.loadXML in PDI 10.1 does: a missing or empty
+     * tag means distribute, otherwise only Y in any case (not trimmed) does.
+     */
+    static boolean distributes(String tag) {
+        return tag == null || tag.isEmpty() || "Y".equalsIgnoreCase(tag);
+    }
+
     private static final class Run {
         private final Element root;
         private final String fallbackName;
@@ -185,8 +193,7 @@ public final class KtrCompiler {
                     diags.add(Diagnostic.error(stepName, "Duplicate step name"));
                     continue;
                 }
-                steps.put(stepName, new StepInfo(stepName, type, s, !"N".equalsIgnoreCase(
-                        Xml.text(s, "distribute", "Y").trim())));
+                steps.put(stepName, new StepInfo(stepName, type, s, distributes(Xml.text(s, "distribute"))));
             }
 
             Steps converter = new Steps(vars, diags, steps, options, TableSteps.connections(root));
