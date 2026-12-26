@@ -168,8 +168,10 @@ class FlinkExamplesParityTest {
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {
         run("formats", "formats.ktr");
+        // Compared with the line ends: plain and listed are DOS (CR LF), counts and more UNIX. Flink writes no header.
         for (String name : List.of("plain", "listed", "counts", "more")) {
-            assertEquals(sortedRows(expectedBody("formats", name)), sortedRows(actual("formats", name)), name);
+            assertEquals(sortedRows(rawBody(EXAMPLES.resolve("formats").resolve("kettle").resolve(name + ".txt"))),
+                    sortedRows(rawActual("formats", name)), name);
         }
     }
 
@@ -177,8 +179,34 @@ class FlinkExamplesParityTest {
     @Test
     void withTheFlinkFunctionsTheFormatsExampleMatchesKettleToo() throws IOException {
         run("formats", "formats.ktr", io.github.rmansoor.ktra.sql.LowerOptions.batch().withFlinkFunctions(true, null));
+        // Compared with the line ends: plain and listed are DOS (CR LF), counts and more UNIX. Flink writes no header.
         for (String name : List.of("plain", "listed", "counts", "more")) {
-            assertEquals(sortedRows(expectedBody("formats", name)), sortedRows(actual("formats", name)), name);
+            assertEquals(sortedRows(rawBody(EXAMPLES.resolve("formats").resolve("kettle").resolve(name + ".txt"))),
+                    sortedRows(rawActual("formats", name)), name);
         }
+    }
+
+    /** The lines of a file split at LF only, so a CR at the end of a line stays. */
+    private static List<String> rawLines(Path file) throws IOException {
+        List<String> lines = new java.util.ArrayList<>(List.of(Files.readString(file).split("\n", -1)));
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) {
+            lines.remove(lines.size() - 1);
+        }
+        return lines;
+    }
+
+    private static List<String> rawBody(Path kettleFile) throws IOException {
+        return rawLines(kettleFile).stream().skip(1).toList();
+    }
+
+    private static List<String> rawActual(String example, String dirName) throws IOException {
+        List<String> out = new java.util.ArrayList<>();
+        try (Stream<Path> s = Files.list(OUT.resolve(example).resolve(dirName))) {
+            for (Path p : s.filter(x -> !x.getFileName().toString().startsWith("."))
+                    .sorted(Comparator.comparing(x -> x.getFileName().toString())).toList()) {
+                out.addAll(rawLines(p));
+            }
+        }
+        return out;
     }
 }

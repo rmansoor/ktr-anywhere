@@ -157,10 +157,13 @@ class ExamplesParityTest {
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {
         run("formats", "formats.ktr");
+        // Compared with the line ends: plain and listed are DOS (CR LF, Kettle's default), counts and more UNIX.
         for (String name : List.of("plain", "listed", "counts", "more")) {
-            List<String> exp = expected("formats", name + ".csv");
+            List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("formats").resolve("kettle").resolve(name + ".txt"));
+            List<String> act = LocalSpark.readRawLines(OUT.resolve("formats").resolve(name));
+            assertEquals(exp.get(0), act.get(0), name + ": the header");
             assertEquals(exp.stream().skip(1).sorted().toList(),
-                    actualBody("formats", name).stream().sorted().toList(), name);
+                    act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList(), name);
         }
     }
 }

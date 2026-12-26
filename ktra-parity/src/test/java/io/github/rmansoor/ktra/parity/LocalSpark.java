@@ -47,6 +47,31 @@ final class LocalSpark implements AutoCloseable {
     }
 
     /** All lines of all part files in a directory, in file name order. */
+    /** The lines of a file split at LF only, so a CR at the end of a line stays (Files.readAllLines drops it). */
+    static List<String> rawLines(Path file) throws IOException {
+        String text = Files.readString(file);
+        List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) {
+            lines.remove(lines.size() - 1);
+        }
+        return lines;
+    }
+
+    /** The lines of the part files of a directory, split at LF only. */
+    static List<String> readRawLines(Path dir) throws IOException {
+        List<Path> parts;
+        try (Stream<Path> s = Files.list(dir)) {
+            parts = s.filter(p -> p.getFileName().toString().startsWith("part-"))
+                    .filter(p -> !p.getFileName().toString().endsWith(".crc"))
+                    .sorted(Comparator.comparing(p -> p.getFileName().toString())).toList();
+        }
+        List<String> lines = new ArrayList<>();
+        for (Path p : parts) {
+            lines.addAll(rawLines(p));
+        }
+        return lines;
+    }
+
     static List<String> readLines(Path dir) throws IOException {
         List<Path> parts;
         try (Stream<Path> s = Files.list(dir)) {

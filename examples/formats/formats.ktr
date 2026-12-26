@@ -110,7 +110,7 @@
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
-    <format>UNIX</format>
+    <format>DOS</format>
     <file><name>${OUTPUT_DIR}/plain</name><extention/></file>
     <fields/>
     <enclosure_forced>N</enclosure_forced>
@@ -131,7 +131,7 @@
     <separator>;</separator>
     <enclosure>"</enclosure>
     <header>Y</header>
-    <format>UNIX</format>
+    <format>DOS</format>
     <file><name>${OUTPUT_DIR}/listed</name><extention/></file>
     <fields>
       <field><name>id</name><type>Integer</type><format/><length>-1</length><precision>-1</precision><trim_type>none</trim_type><currency/><decimal/><group/><nullif/></field>

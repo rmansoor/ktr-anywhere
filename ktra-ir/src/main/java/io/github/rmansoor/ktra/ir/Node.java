@@ -482,8 +482,11 @@ public sealed interface Node {
      * list writes all input columns.
      */
     @JsonTypeName("textSink")
+    /**
+     * @param crlf lines end with CR LF (Kettle's DOS format, the default of a new step in Spoon), else LF
+     */
     record TextSink(String id, String path, String delimiter, String enclosure, boolean header,
-                    List<String> fields, List<OutputField> options) implements Sink {
+                    List<String> fields, List<OutputField> options, boolean crlf) implements Sink {
         public TextSink {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(path, "path");
@@ -494,7 +497,12 @@ public sealed interface Node {
 
         public TextSink(String id, String path, String delimiter, String enclosure, boolean header,
                         List<String> fields) {
-            this(id, path, delimiter, enclosure, header, fields, null);
+            this(id, path, delimiter, enclosure, header, fields, null, false);
+        }
+
+        public TextSink(String id, String path, String delimiter, String enclosure, boolean header,
+                        List<String> fields, List<OutputField> options) {
+            this(id, path, delimiter, enclosure, header, fields, options, false);
         }
 
         /** The options of a listed field. A listed field without options has none, as an empty row in Spoon. */

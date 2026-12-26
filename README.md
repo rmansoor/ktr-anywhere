@@ -337,7 +337,9 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 - Flink's CSV writer puts quotes around every text value that contains a space, a digit, a point or another special
   character. Kettle quotes
   only when it must. The data is the same CSV, the bytes differ.
-- Text encoding is UTF-8 and line ends are LF.
+- Text encoding is UTF-8. Line ends follow the step's format, as in Kettle: DOS (the default of a new Text File
+  Output in Spoon) is CR LF, UNIX or no format is LF. CR and None are refused. On Spark a DOS output is written with
+  the text writer and a header line comes once, first; LF outputs write the header in each part file.
 - Unique Rows removes all duplicates, not only neighbours, so it warns when its input is not sorted.
 - A new field whose name already exists is an error. Kettle renames the new field to `name_1`, so the engine asks for a
   new name instead of guessing.

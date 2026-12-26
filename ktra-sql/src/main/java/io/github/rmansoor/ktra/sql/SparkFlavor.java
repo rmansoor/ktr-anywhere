@@ -172,14 +172,18 @@ final class SparkFlavor implements Flavor {
     public String sinkStatement(Node.TextSink sink, String sinkName, String ctes, String input,
                                 List<Field> inSchema, List<Node.SortKey> order, List<String> setup,
                                 List<Diagnostic> diagnostics) {
-        String enclosure = sink.enclosure() == null ? "" : sink.enclosure();
+        if (sink.crlf()) {
+            // Spark's CSV writer cannot end lines with CR LF, and it quotes a value with a CR. The text writer can: each
+            // line is built in SQL (SinkSql.lineSelect).
+            return "INSERT OVERWRITE DIRECTORY " + str(sink.path()) + " USING text OPTIONS (lineSep " + str("\r\n")
+                    + ")\n" + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
+                    + SinkSql.lineSelect(sink, inSchema, input, order, this);
+        }
+        // Values are finished text, enclosed by ktra as Kettle encloses (SinkSql.textSelect), so Spark's quoting is off.
         List<String> opts = new ArrayList<>();
         opts.add("header '" + sink.header() + "'");
         opts.add("sep " + str(sink.delimiter()));
-        opts.add("quote " + str(enclosure));
-        if (!enclosure.isEmpty()) {
-            opts.add("escape " + str(enclosure));
-        }
+        opts.add("quote ''");
         opts.add("emptyValue ''");
         opts.add("nullValue ''");
         // Spark trims spaces at both ends when it writes CSV; Kettle keeps them (a padded field ends in spaces).
@@ -188,7 +192,6 @@ final class SparkFlavor implements Flavor {
         return "INSERT OVERWRITE DIRECTORY " + str(sink.path()) + " USING csv OPTIONS ("
                 + String.join(", ", opts) + ")\n"
                 + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n")
-                + "SELECT " + String.join(", ", SinkSql.selectList(sink, inSchema, this))
-                + " FROM " + Sql.q(input) + " s" + SinkSql.orderBy(order, inSchema);
+                + SinkSql.textSelect(sink, inSchema, input, order, this);
     }
 }

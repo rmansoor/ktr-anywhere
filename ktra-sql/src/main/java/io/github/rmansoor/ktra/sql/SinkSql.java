@@ -30,74 +30,108 @@ final class SinkSql {
     }
 
     /**
-     * The SELECT list. Values are rendered as Kettle renders them, with the field's length, precision and mask, so
-     * those columns become text. All columns are read from the alias {@code s}.
+     * The pieces of a text sink's SELECT. {@code inner} is the inner query: every value rendered once, and the sort
+     * keys as their own columns. {@code text} holds, for each column, its finished text read from the inner query
+     * (alias {@code t}), enclosed as Kettle's Text File Output encloses: a value that contains the separator or the
+     * enclosure is put in enclosures, with enclosures inside it doubled; an empty value is bare. {@code orderBy} sorts
+     * on the keys of the inner query.
      */
-    static List<String> selectList(Node.TextSink sink, List<Field> inSchema, Flavor f) {
-        List<String> select = new ArrayList<>();
-        for (String name : columns(sink, inSchema)) {
-            String col = "s." + Sql.q(name);
-            ValueText.Meta m = meta(sink, inSchema, name);
-            String expr = ValueText.needsRendering(m) ? ValueText.of(col, m, f) : col;
-            select.add(expr + " AS " + Sql.q(name));
-        }
-        return select;
+    private record Pieces(List<String> names, String inner, List<String> text, List<String> keyNames,
+                          List<String> orderBy) {
     }
 
-    /**
-     * A SELECT of finished text, enclosed as Kettle's Text File Output encloses: a value that contains the separator or
-     * the enclosure is put in enclosures, with enclosures inside it doubled; an empty value is written bare. For a
-     * writer whose own quoting is off (Flink's CSV writer quotes far more than Kettle does).
-     *
-     * <p>Each value is rendered once in an inner query, and the outer query encloses it, so no expression is repeated.
-     * The sort keys are carried as their own columns of the inner query.
-     */
-    static String textSelect(Node.TextSink sink, List<Field> inSchema, String input, List<Node.SortKey> order,
-                             Flavor f) {
+    private static Pieces pieces(Node.TextSink sink, List<Field> inSchema, String input, List<Node.SortKey> order,
+                                 Flavor f) {
+        List<String> names = columns(sink, inSchema);
         List<String> inner = new ArrayList<>();
-        List<String> outer = new ArrayList<>();
+        List<String> text = new ArrayList<>();
         String enc = sink.enclosure() == null ? "" : sink.enclosure();
-        for (String name : columns(sink, inSchema)) {
+        for (String name : names) {
             String col = "s." + Sql.q(name);
             ValueText.Meta m = meta(sink, inSchema, name);
-            String text = ValueText.needsRendering(m) ? ValueText.of(col, m, f)
+            String rendered = ValueText.needsRendering(m) ? ValueText.of(col, m, f)
                     : m.type() == DataType.STRING ? col : "CAST(" + col + " AS STRING)";
-            inner.add(text + " AS " + Sql.q(name));
+            inner.add(rendered + " AS " + Sql.q(name));
             String t = "t." + Sql.q(name);
             if (enc.isEmpty()) {
-                outer.add(t + " AS " + Sql.q(name));
+                text.add(t);
             } else {
                 String needed = "COALESCE(" + f.contains(t, f.str(sink.delimiter())) + ", FALSE) OR COALESCE("
                         + f.contains(t, f.str(enc)) + ", FALSE)";
                 String quoted = "CONCAT(" + f.str(enc) + ", REPLACE(" + t + ", " + f.str(enc) + ", " + f.str(enc + enc)
                         + "), " + f.str(enc) + ")";
-                outer.add("CASE WHEN CHAR_LENGTH(" + t + ") > 0 AND (" + needed + ") THEN " + quoted + " ELSE " + t
-                        + " END AS " + Sql.q(name));
+                text.add("CASE WHEN CHAR_LENGTH(" + t + ") > 0 AND (" + needed + ") THEN " + quoted + " ELSE " + t
+                        + " END");
             }
         }
+        List<String> keyNames = new ArrayList<>();
         List<String> orderBy = new ArrayList<>();
         for (int i = 0; i < order.size(); i++) {
             Node.SortKey k = order.get(i);
             String col = "s." + Sql.q(k.field());
             boolean isText = inSchema.stream().anyMatch(x -> x.name().equals(k.field()) && x.type() == DataType.STRING);
-            String alias = Sql.q("__ktra_order_" + i);
-            inner.add((isText && !k.caseSensitive() ? "lower(" + col + ")" : col) + " AS " + alias);
-            orderBy.add("t." + alias + (k.ascending() ? " ASC NULLS FIRST" : " DESC NULLS LAST"));
+            String key = Sql.q("__ktra_order_" + i);
+            keyNames.add(key);
+            inner.add((isText && !k.caseSensitive() ? "lower(" + col + ")" : col) + " AS " + key);
+            orderBy.add(key + (k.ascending() ? " ASC NULLS FIRST" : " DESC NULLS LAST"));
         }
-        return "SELECT " + String.join(", ", outer) + " FROM (SELECT " + String.join(", ", inner) + " FROM "
-                + Sql.q(input) + " s) t" + (orderBy.isEmpty() ? "" : " ORDER BY " + String.join(", ", orderBy));
+        return new Pieces(names, "SELECT " + String.join(", ", inner) + " FROM " + Sql.q(input) + " s", text, keyNames,
+                orderBy);
     }
 
-    static String orderBy(List<Node.SortKey> order, List<Field> schema) {
-        return order.isEmpty() ? "" : " ORDER BY " + order.stream()
-                .map(k -> orderKey(k, schema)).collect(Collectors.joining(", "));
+    /**
+     * A SELECT of finished text, one column per field, for a writer whose own quoting is off (Flink's CSV writer
+     * quotes far more than Kettle does; Spark's for LF line ends). With {@code crlf}, the last value ends with a CR, so
+     * the writer's LF makes CR LF (Flink, which writes no header).
+     */
+    static String textSelect(Node.TextSink sink, List<Field> inSchema, String input, List<Node.SortKey> order,
+                             Flavor f) {
+        Pieces p = pieces(sink, inSchema, input, order, f);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < p.names().size(); i++) {
+            String e = p.text().get(i);
+            if (sink.crlf() && i == p.names().size() - 1) {
+                e = "CONCAT(COALESCE(" + e + ", ''), " + f.str("\r") + ")";
+            }
+            out.add(e + " AS " + Sql.q(p.names().get(i)));
+        }
+        return "SELECT " + String.join(", ", out) + " FROM (" + p.inner() + ") t"
+                + (p.orderBy().isEmpty() ? "" : " ORDER BY " + p.orderBy().stream().map(o -> "t." + o)
+                .collect(Collectors.joining(", ")));
     }
 
-    /** One ORDER BY key. Kettle sorts NULL as the smallest value. */
-    static String orderKey(Node.SortKey k, List<Field> schema) {
-        String col = "s." + Sql.q(k.field());
-        boolean isText = schema.stream().anyMatch(f -> f.name().equals(k.field()) && f.type() == DataType.STRING);
-        String e = isText && !k.caseSensitive() ? "lower(" + col + ")" : col;
-        return e + (k.ascending() ? " ASC NULLS FIRST" : " DESC NULLS LAST");
+    /**
+     * A SELECT of whole lines, one column {@code line}: the values joined with the separator, NULL as empty. For a
+     * writer that writes one text column per line with its own line end (Spark's text format, for CR LF). A header line
+     * comes first: it has part 0, the rows part 1, and the output's own order follows within the rows.
+     */
+    static String lineSelect(Node.TextSink sink, List<Field> inSchema, String input, List<Node.SortKey> order,
+                             Flavor f) {
+        Pieces p = pieces(sink, inSchema, input, order, f);
+        String line = "CONCAT_WS(" + f.str(sink.delimiter()) + ", " + p.text().stream()
+                .map(t -> "COALESCE(" + t + ", '')").collect(Collectors.joining(", ")) + ")";
+        String keys = p.keyNames().stream().map(k -> ", t." + k).collect(Collectors.joining());
+        String rows = "SELECT 1 AS `__ktra_part`, " + line + " AS `line`" + keys + " FROM (" + p.inner() + ") t";
+        if (!sink.header() && p.orderBy().isEmpty()) {
+            return "SELECT `line` FROM (" + rows + ") l";
+        }
+        String all = rows;
+        if (sink.header()) {
+            String headerLine = p.names().stream().map(n -> headerText(n, sink))
+                    .collect(Collectors.joining(sink.delimiter()));
+            String nulls = p.keyNames().stream().map(k -> ", NULL AS " + k).collect(Collectors.joining());
+            all = "SELECT 0 AS `__ktra_part`, " + f.str(headerLine) + " AS `line`" + nulls + " UNION ALL " + rows;
+        }
+        return "SELECT l.`line` FROM (" + all + ") l ORDER BY l.`__ktra_part`"
+                + p.orderBy().stream().map(o -> ", l." + o).collect(Collectors.joining());
+    }
+
+    /** A header name, enclosed when it contains the separator or the enclosure, as a value would be. */
+    private static String headerText(String name, Node.TextSink sink) {
+        String enc = sink.enclosure() == null ? "" : sink.enclosure();
+        if (!enc.isEmpty() && (name.contains(sink.delimiter()) || name.contains(enc))) {
+            return enc + name.replace(enc, enc + enc) + enc;
+        }
+        return name;
     }
 }

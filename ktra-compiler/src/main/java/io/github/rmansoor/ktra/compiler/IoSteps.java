@@ -225,8 +225,12 @@ final class IoSteps {
         if (!Xml.isBlank(enc) && !isUtf8(enc)) {
             c.warn(s.name(), "Encoding '" + enc + "' is ignored. The output is written as UTF-8");
         }
-        if ("DOS".equalsIgnoreCase(Xml.text(el, "format", "").trim())) {
-            c.warn(s.name(), "Line ending 'DOS' is ignored. Lines end with LF");
+        // Kettle: DOS is CR LF (the default of a new step), UNIX is LF, a missing format is the server's line end.
+        String lineFormat = Xml.text(el, "format", "").trim();
+        boolean crlf = lineFormat.equalsIgnoreCase("DOS");
+        if (!crlf && !lineFormat.isEmpty() && !lineFormat.equalsIgnoreCase("UNIX")) {
+            c.error(s.name(), "The line ending '" + lineFormat + "' is not supported. Use DOS (CR LF) or UNIX (LF)");
+            ok = false;
         }
         List<String> fields = new ArrayList<>();
         List<Node.OutputField> options = new ArrayList<>();
@@ -258,7 +262,7 @@ final class IoSteps {
         }
         c.info(s.name(), "The output is written as a directory of part files at '" + path + "', not as one file");
         return new Node.TextSink(s.name(), path, c.text(el, "separator", ","), c.text(el, "enclosure", "\""),
-                Xml.yes(el, "header"), fields, options);
+                Xml.yes(el, "header"), fields, options, crlf);
     }
 
     /** A Kettle length or precision: a number, or null when it is empty, not a number or negative. */

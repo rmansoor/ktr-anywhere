@@ -85,8 +85,10 @@ class SqlBackendTest {
         SqlProgram p = SqlBackend.lower(plan("/Volumes/a/b/c/i.csv", "/Volumes/a/b/c/o", N_GT_5,
                 List.of(new Node.SortKey("n", false, true))), Dialect.DATABRICKS);
         String sql = p.statements().get(0).sql();
-        assertTrue(sql.endsWith("ORDER BY s.`n` DESC NULLS LAST"), sql);
-        assertFalse(sql.substring(0, sql.indexOf("SELECT s.")).contains("ORDER BY"), sql);
+        // The sink sorts on the typed value, carried next to the text in its inner query.
+        assertTrue(sql.contains("s.`n` AS `__ktra_order_0`"), sql);
+        assertTrue(sql.endsWith("ORDER BY t.`__ktra_order_0` DESC NULLS LAST"), sql);
+        assertFalse(sql.substring(0, sql.indexOf("FROM (SELECT ")).contains("ORDER BY"), sql);
     }
 
     @Test

@@ -641,4 +641,26 @@ class KtrCompilerTest {
                 + "<length>10</length><precision>-1</precision><nullif>n/a</nullif></field></fields>";
         assertTrue(outputErrors(spoon).isEmpty(), "what Spoon's Get fields writes: " + outputErrors(spoon));
     }
+
+    /** Kettle's line ends: DOS (the default of a new step in Spoon) is CR LF, UNIX and a missing format LF (CWDI-484). */
+    @Test
+    void textOutputLineEndsFollowKettle() {
+        java.util.function.Function<String, Node.TextSink> sink = format -> {
+            String xml = "<transformation><order><hop><from>A</from><to>O</to><enabled>Y</enabled></hop></order>"
+                    + "<step><name>A</name><type>CsvInput</type><filename>/x.csv</filename><header>N</header>"
+                    + "<fields><field><name>k</name><type>String</type></field></fields></step>"
+                    + "<step><name>O</name><type>TextFileOutput</type><file><name>/o</name></file>" + format
+                    + "</step></transformation>";
+            CompileResult r = compileXml(xml);
+            assertFalse(r.hasErrors(), r.diagnostics().toString());
+            return (Node.TextSink) r.plan().node("O");
+        };
+        assertTrue(sink.apply("<format>DOS</format>").crlf());
+        assertFalse(sink.apply("<format>UNIX</format>").crlf());
+        assertFalse(sink.apply("").crlf(), "no format: the server's line end, LF");
+        for (String other : new String[] {"CR", "None"}) {
+            String e = outputErrors("<file><name>/o</name></file><format>" + other + "</format>").toString();
+            assertTrue(e.contains("line ending '" + other + "' is not supported"), e);
+        }
+    }
 }
