@@ -91,12 +91,12 @@ class KtrCompilerTest {
 
     @Test
     void unsupportedStepIsAnErrorThatNamesTheStep() {
-        CompileResult r = compileXml("<transformation><step><name>Weird</name><type>DBLookup</type></step>"
+        CompileResult r = compileXml("<transformation><step><name>Weird</name><type>ExcelInput</type></step>"
                 + "</transformation>");
         assertTrue(r.hasErrors());
         assertNull(r.plan());
         assertTrue(r.diagnostics().stream().anyMatch(d -> "Weird".equals(d.node())
-                && d.message().contains("DBLookup")), r.diagnostics().toString());
+                && d.message().contains("ExcelInput")), r.diagnostics().toString());
         assertThrows(IllegalStateException.class, r::planOrThrow);
     }
 
