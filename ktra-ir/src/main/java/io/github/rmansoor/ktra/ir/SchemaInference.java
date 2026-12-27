@@ -169,6 +169,21 @@ public final class SchemaInference {
                 requireDistinct(node.id(), res);
                 return res;
             }
+            case Node.DbLookup d -> {
+                List<Field> main = input(plan, node, Edge.IN, done);
+                for (Node.DbKey k : d.keys()) {
+                    if (k.stream() != null && !k.stream().isEmpty()) {
+                        find(main, k.stream(), node.id());
+                    }
+                    if (k.stream2() != null && !k.stream2().isEmpty()) {
+                        find(main, k.stream2(), node.id());
+                    }
+                }
+                List<Field> res = new ArrayList<>(main);
+                res.addAll(d.fields());
+                requireDistinct(node.id(), res);
+                return res;
+            }
             case Node.StreamLookup l -> {
                 List<Field> main = input(plan, node, Edge.IN, done);
                 List<Field> look = input(plan, node, Edge.LOOKUP, done);

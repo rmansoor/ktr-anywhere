@@ -1,0 +1,34 @@
+{
+  "version" : 1,
+  "steps" : {
+    "Lookup" : {
+      "sqlHash" : "sha256:d18a3fd5a565b784192d4d16c28d0da2b7837c38479c4321cbe7a53a3a8fde04",
+      "origin" : "described",
+      "fields" : [ {
+        "name" : "label",
+        "type" : "String",
+        "source" : "string"
+      }, {
+        "name" : "score",
+        "type" : "Integer",
+        "source" : "bigint"
+      }, {
+        "name" : "price",
+        "type" : "Number",
+        "source" : "double"
+      }, {
+        "name" : "amount",
+        "type" : "Number",
+        "source" : "decimal(10,2)"
+      }, {
+        "name" : "big",
+        "type" : "BigNumber",
+        "source" : "decimal(30,2)"
+      }, {
+        "name" : "d",
+        "type" : "Date",
+        "source" : "date"
+      } ]
+    }
+  }
+}

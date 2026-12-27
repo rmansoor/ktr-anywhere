@@ -53,6 +53,7 @@ public final class StreamingRules {
                         + "mode"));
                 case Node.TableSink t -> out.add(Diagnostic.error(n.id(), "Table Output is not supported on Flink"));
                 case Node.UpsertSink u -> out.add(Diagnostic.error(n.id(), "Insert/Update is not supported on Flink"));
+                case Node.DbLookup d -> out.add(Diagnostic.error(n.id(), "Database Lookup is not supported on Flink"));
                 case Node.StreamLookup l -> out.add(Diagnostic.error(n.id(), "Stream Lookup reads all lookup rows "
                         + "before the first main row, and a stream has no end. Not supported in streaming mode"));
                 case Node.KafkaSource k -> out.add(Diagnostic.info(n.id(), "Reads " + k.topics() + " as group '"

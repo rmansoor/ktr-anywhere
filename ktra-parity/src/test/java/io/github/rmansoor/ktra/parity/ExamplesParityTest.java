@@ -226,6 +226,26 @@ class ExamplesParityTest {
         }
     }
 
+    /**
+     * Database Lookup. The expected file is what PDI 10.1's Database Lookup wrote for the same table on Databricks,
+     * through JDBC: the first row by seq DESC, defaults when nothing is found, a NULL key finds nothing.
+     */
+    @Test
+    void databaseLookupMatchesKettle() throws IOException {
+        spark.sql("DROP TABLE IF EXISTS default.ktra_dbl2");
+        spark.sql("CREATE TABLE default.ktra_dbl2 USING delta AS SELECT *, CAST(score * 1.25 AS DOUBLE) AS price, "
+                + "CAST(score * 1.25 AS DECIMAL(10,2)) AS amount, CAST(score * 1.25 AS DECIMAL(30,2)) AS big, "
+                + "DATE'2024-01-15' AS d FROM VALUES (1L,'one',10L,1L), (2L,'two',20L,1L), (2L,'TWO',22L,2L), "
+                + "(CAST(NULL AS BIGINT),'nul',0L,1L), (5L,'five',50L,1L), (6L,CAST(NULL AS STRING),CAST(NULL AS BIGINT),1L) "
+                + "AS v(code, label, score, seq)");
+        run("dblookup", "dblookup.ktr");
+        List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("dblookup").resolve("kettle").resolve("looked_up.txt"));
+        List<String> act = LocalSpark.readRawLines(OUT.resolve("dblookup").resolve("looked_up"));
+        assertEquals(exp.get(0), act.get(0), "the header");
+        assertEquals(exp.stream().skip(1).sorted().toList(),
+                act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

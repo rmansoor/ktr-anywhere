@@ -37,7 +37,8 @@ import java.util.TreeMap;
         @JsonSubTypes.Type(Node.RowGenerator.class),
         @JsonSubTypes.Type(Node.Sequence.class),
         @JsonSubTypes.Type(Node.UpsertSink.class),
-        @JsonSubTypes.Type(Node.StreamLookup.class)
+        @JsonSubTypes.Type(Node.StreamLookup.class),
+        @JsonSubTypes.Type(Node.DbLookup.class)
 })
 public sealed interface Node {
 
@@ -184,6 +185,44 @@ public sealed interface Node {
             keys = List.copyOf(keys);
             lookupKeys = List.copyOf(lookupKeys);
             values = List.copyOf(values);
+        }
+    }
+
+    /**
+     * A key of Database Lookup: table column, comparison and stream field ({@code stream2} is the upper bound of
+     * BETWEEN). The comparison runs in the database, with its own NULL rules, as Kettle sends it there.
+     */
+    record DbKey(String column, String condition, String stream, String stream2) {
+        public DbKey {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(condition, "condition");
+        }
+    }
+
+    /** A value of Database Lookup: the table column, its new name, and the text used when no row is found. */
+    record DbValue(String column, String rename, String defaultText) {
+        public DbValue {
+            Objects.requireNonNull(column, "column");
+        }
+        public String outputName() { return rename == null || rename.isEmpty() ? column : rename; }
+    }
+
+    /**
+     * Database Lookup: each main row gets the values of the first table row (in {@code orderBy}, raw SQL as in the
+     * step) that meets the key conditions, or the defaults. {@code fields} are the value fields with the metadata
+     * Kettle takes from the database. {@code failOnMultiple} stops the run when a row finds more than one table row;
+     * {@code eatRow} drops a main row that finds none.
+     */
+    @JsonTypeName("dbLookup")
+    record DbLookup(String id, String table, List<DbKey> keys, List<DbValue> values, String orderBy,
+                    boolean failOnMultiple, boolean eatRow, List<Field> fields) implements Node {
+        public DbLookup {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(table, "table");
+            keys = List.copyOf(keys);
+            values = List.copyOf(values);
+            fields = List.copyOf(fields);
+            orderBy = orderBy == null || orderBy.isBlank() ? null : orderBy.trim();
         }
     }
 

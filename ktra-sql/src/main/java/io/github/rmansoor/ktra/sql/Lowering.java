@@ -178,6 +178,9 @@ final class Lowering {
             case Node.StreamLookup l -> {
                 return streamLookup(l, name);
             }
+            case Node.DbLookup d -> {
+                return dbLookup(d, name);
+            }
             case Node.Switch sw -> {
                 return switchCtes(sw, name);
             }
@@ -426,7 +429,8 @@ final class Lowering {
         for (int j = 0; j < l.values().size(); j++) {
             Node.LookupValue v = l.values().get(j);
             Field f = look.stream().filter(x -> x.name().equals(v.field())).findFirst().orElseThrow();
-            list.add("CASE WHEN u.`__ktra_found` IS NULL THEN " + lookupDefault(l, v, f.type()) + " ELSE u.`__ktra_v"
+            list.add("CASE WHEN u.`__ktra_found` IS NULL THEN " + lookupDefault(l.id(), v.field(), v.defaultText(),
+                    f.type()) + " ELSE u.`__ktra_v"
                     + j + "` END AS " + Sql.q(v.outputName()));
         }
         List<String> on = new ArrayList<>();
@@ -441,9 +445,68 @@ final class Lowering {
         return out;
     }
 
+    /**
+     * Database Lookup: each main row (numbered, so that its matches can be told apart) joins the table rows that meet
+     * the key conditions, which the warehouse checks with its own rules as Kettle's query would; the first one in the
+     * order-by order is kept. No row gives the defaults, or drops the main row with "eat row".
+     */
+    private List<Cte> dbLookup(Node.DbLookup d, String name) {
+        if (!flavor.supportsTables() || flavor.fileOrder() == null) {
+            throw new io.github.rmansoor.ktra.ir.PlanException(d.id() + ": Database Lookup needs the Spark SQL or "
+                    + "Databricks dialect");
+        }
+        List<Field> main = inSchema(d, Edge.IN);
+        List<Cte> out = new ArrayList<>();
+        out.add(new Cte(name + "_m", "SELECT " + cols(main) + ", " + flavor.fileOrder() + " AS `__ktra_row` FROM "
+                + in(d, Edge.IN)));
+        java.util.LinkedHashSet<String> tcols = new java.util.LinkedHashSet<>();
+        d.keys().forEach(k -> tcols.add(Sql.q(k.column())));
+        List<String> tsel = new ArrayList<>(tcols);
+        for (int j = 0; j < d.values().size(); j++) {
+            tsel.add(Sql.q(d.values().get(j).column()) + " AS `__ktra_v" + j + "`");
+        }
+        tsel.add("1 AS `__ktra_found`");
+        tsel.add((d.orderBy() == null ? "1" : "ROW_NUMBER() OVER (ORDER BY " + d.orderBy() + ")") + " AS `__ktra_ord`");
+        out.add(new Cte(name + "_t", "SELECT " + String.join(", ", tsel) + " FROM "
+                + SparkFlavor.tableName(d.table())));
+        List<String> on = new ArrayList<>();
+        for (Node.DbKey k : d.keys()) {
+            String col = "t." + Sql.q(k.column());
+            String v = "m." + Sql.q(k.stream());
+            on.add(switch (k.condition()) {
+                case "IS NULL", "IS NOT NULL" -> col + " " + k.condition();
+                case "BETWEEN" -> col + " BETWEEN " + v + " AND m." + Sql.q(k.stream2());
+                default -> col + " " + k.condition() + " " + v;
+            });
+        }
+        out.add(new Cte(name + "_j", "SELECT m.*, " + java.util.stream.IntStream.range(0, d.values().size())
+                .mapToObj(j -> "t.`__ktra_v" + j + "`").collect(Collectors.joining(", "))
+                + ", t.`__ktra_found`, ROW_NUMBER() OVER (PARTITION BY m.`__ktra_row` ORDER BY t.`__ktra_ord`) AS "
+                + "`__ktra_rn`, COUNT(t.`__ktra_found`) OVER (PARTITION BY m.`__ktra_row`) AS `__ktra_n` FROM "
+                + Sql.q(name + "_m") + " m LEFT JOIN " + Sql.q(name + "_t") + " t ON " + String.join(" AND ", on)));
+        List<String> list = new ArrayList<>(main.stream().map(f -> Sql.q(f.name())).toList());
+        for (int j = 0; j < d.values().size(); j++) {
+            Node.DbValue v = d.values().get(j);
+            Field f = d.fields().get(j);
+            list.add("CASE WHEN `__ktra_found` IS NULL THEN " + lookupDefault(d.id(), v.column(), v.defaultText(),
+                    f.type()) + " ELSE CAST(`__ktra_v" + j + "` AS " + flavor.type(f.type()) + ") END AS "
+                    + Sql.q(f.name()));
+        }
+        String where = "`__ktra_rn` = 1";
+        if (d.eatRow()) {
+            where += " AND `__ktra_found` IS NOT NULL";
+        }
+        if (d.failOnMultiple()) {
+            where += " AND (CASE WHEN `__ktra_n` > 1 THEN " + flavor.fail(d.id() + ": a row found more than one row "
+                    + "in the table, and 'fail on multiple results' is on", "`__ktra_n`") + " END) IS NULL";
+        }
+        out.add(new Cte(name, "SELECT " + String.join(", ", list) + " FROM " + Sql.q(name + "_j") + " WHERE "
+                + where));
+        return out;
+    }
+
     /** The default of a lookup value as a literal of the lookup field's type, or NULL. */
-    private String lookupDefault(Node.StreamLookup l, Node.LookupValue v, DataType type) {
-        String text = v.defaultText();
+    private String lookupDefault(String id, String field, String text, DataType type) {
         if (text == null) {
             return "CAST(NULL AS " + flavor.type(type) + ")";
         }
@@ -455,12 +518,12 @@ final class Lowering {
                 case INTEGER -> Long.parseLong(text.trim());
                 case NUMBER -> Double.parseDouble(text.trim());
                 case BIGNUMBER -> new java.math.BigDecimal(text.trim());
-                default -> throw new io.github.rmansoor.ktra.ir.PlanException(l.id() + ": a default for the "
-                        + type + " value '" + v.field() + "' is not supported yet");
+                default -> throw new io.github.rmansoor.ktra.ir.PlanException(id + ": a default for the "
+                        + type + " value '" + field + "' is not supported yet");
             }
         } catch (NumberFormatException e) {
-            throw new io.github.rmansoor.ktra.ir.PlanException(l.id() + ": the default '" + text + "' of '"
-                    + v.field() + "' is not a valid " + type + " value");
+            throw new io.github.rmansoor.ktra.ir.PlanException(id + ": the default '" + text + "' of '"
+                    + field + "' is not a valid " + type + " value");
         }
         return "CAST(" + flavor.str(text.trim()) + " AS " + flavor.type(type) + ")";
     }

@@ -46,11 +46,19 @@ final class TableSteps {
         Map<String, Ctx.Conn> conns = connections(root);
         List<TableInputRef> out = new ArrayList<>();
         for (Element s : Xml.children(root, "step")) {
-            if (!"TableInput".equals(Xml.text(s, "type", "").trim())) {
+            String type = Xml.text(s, "type", "").trim();
+            String template;
+            String resolved;
+            if ("TableInput".equals(type)) {
+                template = Xml.text(s, "sql", "");
+                resolved = Xml.yes(s, "variables_active") ? vars.apply(template) : template;
+            } else if ("DBLookup".equals(type)) {
+                // The columns a Database Lookup returns are described like a Table Input query.
+                template = dbLookupQuery(s, x -> x);
+                resolved = dbLookupQuery(s, vars::apply);
+            } else {
                 continue;
             }
-            String template = Xml.text(s, "sql", "");
-            String resolved = Xml.yes(s, "variables_active") ? vars.apply(template) : template;
             Ctx.Conn conn = conns.get(Xml.text(s, "connection", "").trim());
             out.add(new TableInputRef(Xml.text(s, "name", "").trim(), template, clean(resolved),
                     conn == null ? "" : conn.name(), conn == null ? "" : conn.type(),
@@ -215,5 +223,106 @@ final class TableSteps {
             ok = false;
         }
         return ok ? new Node.UpsertSink(s.name(), full, keys, values, Xml.yes(el, "update_bypassed")) : null;
+    }
+
+    /** The query whose columns a Database Lookup returns: its values from its table. */
+    static String dbLookupQuery(Element step, java.util.function.UnaryOperator<String> vars) {
+        Element lookup = Xml.child(step, "lookup");
+        String schema = vars.apply(Xml.text(lookup, "schema", "")).trim();
+        String table = vars.apply(Xml.text(lookup, "table", "")).trim();
+        String full = schema.isEmpty() ? table : schema + "." + table;
+        List<String> cols = new ArrayList<>();
+        for (Element v : Xml.children(lookup, "value")) {
+            cols.add("`" + Xml.text(v, "name", "").trim().replace("`", "``") + "`");
+        }
+        return "SELECT " + String.join(", ", cols) + " FROM " + full;
+    }
+
+    private static final java.util.Set<String> DB_CONDITIONS = java.util.Set.of("=", "<>", "<", "<=", ">", ">=",
+            "LIKE", "BETWEEN", "IS NULL", "IS NOT NULL");
+
+    /**
+     * Database Lookup on the warehouse. The returned columns must be in the saved schema (ktra schema), which also
+     * lets the run check them for drift. The order-by text is used as written: Kettle does not replace variables in
+     * it.
+     */
+    static Node dbLookup(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = connectionOk(c, s);
+        Element lookup = Xml.child(el, "lookup");
+        String schema = c.text(lookup, "schema", "").trim();
+        String table = c.text(lookup, "table", "").trim();
+        String full = schema.isEmpty() ? table : schema + "." + table;
+        if (table.isEmpty() || !TABLE_NAME.matcher(full).matches()) {
+            c.error(s.name(), "The table name '" + full + "' is not valid. Use up to three parts, such as "
+                    + "catalog.schema.table, with letters, digits, _, $ and - only");
+            ok = false;
+        }
+        List<Node.DbKey> keys = new ArrayList<>();
+        for (Element k : Xml.children(lookup, "key")) {
+            String cond = Xml.text(k, "condition", "=").trim().toUpperCase(java.util.Locale.ROOT);
+            if (!DB_CONDITIONS.contains(cond)) {
+                c.error(s.name(), "Key '" + Xml.text(k, "field", "") + "': the comparison '" + cond + "' is not "
+                        + "supported");
+                ok = false;
+                continue;
+            }
+            keys.add(new Node.DbKey(Xml.text(k, "field", "").trim(), cond, Xml.text(k, "name", "").trim(),
+                    Xml.text(k, "name2", "").trim()));
+        }
+        List<Node.DbValue> values = new ArrayList<>();
+        List<String> declared = new ArrayList<>();
+        for (Element v : Xml.children(lookup, "value")) {
+            String dflt = c.text(v, "default");
+            values.add(new Node.DbValue(Xml.text(v, "name", "").trim(), Xml.text(v, "rename", "").trim(),
+                    Xml.isBlank(dflt) ? null : dflt));
+            declared.add(Xml.text(v, "type", "").trim());
+        }
+        if (keys.isEmpty() || values.isEmpty()) {
+            c.error(s.name(), "Database Lookup needs at least one key and one value");
+            ok = false;
+        }
+        SchemaSidecar.Entry entry = c.options.sidecar().steps().get(s.name());
+        if (entry == null) {
+            c.error(s.name(), "The columns of the looked-up table are not known. Run: ktra schema <file>");
+            return null;
+        }
+        if (!entry.sqlHash().equals(SchemaSidecar.hash(dbLookupQuery(el, x -> x)))) {
+            c.error(s.name(), "The lookup changed since the schema was saved. Run: ktra schema <file>");
+            return null;
+        }
+        List<Field> fields = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            Node.DbValue v = values.get(i);
+            SchemaSidecar.Column col = entry.fields().stream().filter(x -> x.name().equalsIgnoreCase(v.column()))
+                    .findFirst().orElse(null);
+            if (col == null || Xml.isBlank(col.source())) {
+                c.error(s.name(), "Value '" + v.column() + "' is not in the saved schema. Run: ktra schema <file>");
+                ok = false;
+                continue;
+            }
+            // At run time PDI 10.1 gives the value the type set in the step (converting the column to it), no
+            // length, and the type's default mask; the column's own size is not kept (checked with a row listener).
+            DataType type;
+            try {
+                type = declared.get(i).isEmpty() ? KettleJdbcTypes.field(v.outputName(), col.source()).type()
+                        : DataType.fromKettle(declared.get(i));
+            } catch (IllegalArgumentException e) {
+                c.error(s.name(), "Value '" + v.column() + "': " + e.getMessage());
+                ok = false;
+                continue;
+            }
+            fields.add(switch (type) {
+                case INTEGER -> new Field(v.outputName(), type, null, 0, KettleJdbcTypes.INTEGER_MASK);
+                case NUMBER -> new Field(v.outputName(), type, null, null, KettleJdbcTypes.NUMBER_MASK);
+                case BIGNUMBER -> new Field(v.outputName(), type, null, null, KettleJdbcTypes.BIG_NUMBER_MASK);
+                default -> new Field(v.outputName(), type);
+            });
+        }
+        if (Xml.yes(el, "cache")) {
+            c.warn(s.name(), "The cache is not used: every row is looked up in the table as it is when the run starts");
+        }
+        return ok ? new Node.DbLookup(s.name(), full, keys, values, Xml.text(lookup, "orderby", ""),
+                Xml.yes(lookup, "fail_on_multiple"), Xml.yes(lookup, "eat_row_on_failure"), fields) : null;
     }
 }
