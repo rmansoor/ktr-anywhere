@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.ir;
 
 /** A finding from the compiler or a backend. An ERROR means the plan must not run. */

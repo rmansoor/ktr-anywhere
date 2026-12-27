@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.compiler;
 
 import io.github.rmansoor.ktra.ir.DataType;
@@ -239,6 +240,82 @@ class KtrCompilerTest {
                 "OUTPUT_DIR", "/Volumes/c/s/v/out"));
         assertTrue(given.diagnostics().stream().noneMatch(d -> d.severity() == Diagnostic.Severity.WARN),
                 given.diagnostics().toString());
+    }
+
+    // --- Things Kettle applies that ktra used to drop without a word (review of 2026-12-27) ---
+
+    private static CompileResult compileExample(String file, java.util.function.UnaryOperator<String> change,
+                                                Map<String, String> params) throws IOException {
+        String xml = change.apply(java.nio.file.Files.readString(EXAMPLES.resolve(file)));
+        return KtrCompiler.compile(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "t", params);
+    }
+
+    private static final Map<String, String> VOLUMES = Map.of("INPUT_DIR", "/Volumes/c/s/v/in", "OUTPUT_DIR",
+            "/Volumes/c/s/v/out");
+
+    private static boolean has(CompileResult r, Diagnostic.Severity severity, String node, String text) {
+        return r.diagnostics().stream().anyMatch(d -> d.severity() == severity && java.util.Objects.equals(node, d.node())
+                && d.message().contains(text));
+    }
+
+    @Test
+    void anEnabledErrorHopIsRefusedBecauseKtraWouldSendEveryRowToIt() throws IOException {
+        CompileResult r = compileExample("lines/lines.ktr", x -> x.replace("</transformation>",
+                "<step_error_handling><error><source_step>Lines</source_step><target_step>Out</target_step>"
+                        + "<is_enabled>Y</is_enabled></error></step_error_handling></transformation>"), VOLUMES);
+        assertTrue(has(r, Diagnostic.Severity.ERROR, "Lines", "error handling"), r.diagnostics().toString());
+        CompileResult off = compileExample("lines/lines.ktr", x -> x.replace("</transformation>",
+                "<step_error_handling><error><source_step>Lines</source_step><target_step>Out</target_step>"
+                        + "<is_enabled>N</is_enabled></error></step_error_handling></transformation>"), VOLUMES);
+        assertFalse(off.hasErrors(), off.diagnostics().toString());
+    }
+
+    @Test
+    void copiesAboveOneAreRefusedWhereTheyChangeTheResultAndAllowedForRowByRowSteps() throws IOException {
+        CompileResult sequence = compileExample("sequence/sequence.ktr", x -> x.replace(
+                "<name>Up</name>\n    <type>Sequence</type>\n    <copies>1</copies>",
+                "<name>Up</name>\n    <type>Sequence</type>\n    <copies>4</copies>"), VOLUMES);
+        assertTrue(has(sequence, Diagnostic.Severity.ERROR, "Up", "4 copies"), sequence.diagnostics().toString());
+        // Filter Rows works on one row at a time: copies do not change what it returns.
+        CompileResult filter = compileExample("orders/orders.ktr", x -> x.replaceFirst(
+                "(<type>FilterRows</type>\\s*)<copies>1</copies>", "$1<copies>4</copies>"), VOLUMES);
+        assertFalse(filter.hasErrors(), filter.diagnostics().toString());
+    }
+
+    @Test
+    void thePartitioningOfAStepIsRefused() throws IOException {
+        CompileResult r = compileExample("lines/lines.ktr", x -> x.replace("<format>mixed</format>",
+                "<format>mixed</format><partitioning><method>Mirror to all partitions</method></partitioning>"),
+                VOLUMES);
+        assertTrue(has(r, Diagnostic.Severity.ERROR, "Lines", "partitioning"), r.diagnostics().toString());
+    }
+
+    @Test
+    void theFileExtensionIsPartOfTheOutputNameAsInKettle() throws IOException {
+        // Kettle spells the element "extention". It writes NAME.EXTENSION (checked with Pan on PDI 10.1).
+        CompileResult r = compileExample("lines/lines.ktr", x -> x.replace(
+                "<file><name>${OUTPUT_DIR}/lines</name><append>N</append></file>",
+                "<file><name>${OUTPUT_DIR}/lines</name><extention>csv</extention><append>N</append></file>"), VOLUMES);
+        assertFalse(r.hasErrors(), r.diagnostics().toString());
+        assertEquals("/Volumes/c/s/v/out/lines.csv", ((Node.TextSink) r.plan().node("Out")).path());
+    }
+
+    @Test
+    void aVariableWithNoValueInAFilePathIsAnError() throws IOException {
+        CompileResult r = compileExample("lines/lines.ktr", x -> x.replace("${INPUT_DIR}/lines.csv",
+                "${NO_SUCH_DIR}/lines.csv"), VOLUMES);
+        assertTrue(has(r, Diagnostic.Severity.ERROR, "Lines", "no value"), r.diagnostics().toString());
+    }
+
+    @Test
+    void aSettingThatWasChangedAndThatKtraDoesNotReadIsReportedButADefaultIsNot() throws IOException {
+        CompileResult changed = compileExample("lines/lines.ktr", x -> x.replace("<footer>N</footer>",
+                "<footer>Y</footer>"), VOLUMES);
+        assertTrue(has(changed, Diagnostic.Severity.WARN, "Out", "footer=Y"), changed.diagnostics().toString());
+        // The same step as Kettle's defaults write it: nothing to report.
+        CompileResult plain = compileExample("lines/lines.ktr", x -> x, VOLUMES);
+        assertTrue(plain.diagnostics().stream().noneMatch(d -> d.message().contains("does not read")),
+                plain.diagnostics().toString());
     }
 
     @Test

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs examples/kafka on a real Flink cluster against a real Kafka broker that only accepts SASL_SSL logins, and checks:
 #   1. a wrong password is refused by the broker (so the login is really checked)
 #   2. SCRAM-SHA-512 over TLS, with a trust store and host name check, and exactly-once output: messages arrive

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.compiler;
 
 import org.w3c.dom.Document;
@@ -17,6 +18,31 @@ import java.util.List;
 final class Xml {
 
     private Xml() {
+    }
+
+    /**
+     * Elements the compiler has read, while a compile runs. Whatever a step has and nothing read is a setting that
+     * ktra does not know, and so does not apply: {@link KtrCompiler} reports it. One set per compile; a
+     * sub-transformation compiled inside another pushes its own.
+     */
+    private static final ThreadLocal<java.util.ArrayDeque<java.util.Set<Element>>> TRACK =
+            ThreadLocal.withInitial(java.util.ArrayDeque::new);
+
+    static java.util.Set<Element> pushTracking() {
+        java.util.Set<Element> s = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        TRACK.get().push(s);
+        return s;
+    }
+
+    static void popTracking() {
+        TRACK.get().pop();
+    }
+
+    private static void touch(Element e) {
+        java.util.Set<Element> s = TRACK.get().peek();
+        if (s != null) {
+            s.add(e);
+        }
     }
 
     static Document parse(InputStream in) throws Exception {
@@ -40,6 +66,7 @@ final class Xml {
         for (int i = 0; i < nodes.getLength(); i++) {
             Node n = nodes.item(i);
             if (n instanceof Element e && e.getTagName().equals(name)) {
+                touch(e);
                 out.add(e);
             }
         }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.sql;
 
 import io.github.rmansoor.ktra.ir.DataType;
@@ -576,7 +577,8 @@ final class Lowering {
                 .collect(Collectors.joining(", "));
         List<String> on = new ArrayList<>();
         for (int i = 0; i < j.leftKeys().size(); i++) {
-            on.add("l." + Sql.q(j.leftKeys().get(i)) + " = r." + Sql.q(j.rightKeys().get(i)));
+            // Kettle's Merge Join treats two NULL keys as equal (seen with Pan), unlike SQL's =.
+            on.add(flavor.nullSafeEq("l." + Sql.q(j.leftKeys().get(i)), "r." + Sql.q(j.rightKeys().get(i))));
         }
         String kind = switch (j.joinType()) {
             case INNER -> "INNER JOIN";

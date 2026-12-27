@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Installs ktra into a PDI (Spoon) install, and into your shell.
 #
 #   scripts/install.sh --pdi /path/to/data-integration [options]

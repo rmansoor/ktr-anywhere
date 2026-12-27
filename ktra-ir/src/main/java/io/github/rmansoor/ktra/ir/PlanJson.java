@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.ir;
 
 import com.fasterxml.jackson.core.JsonProcessingException;

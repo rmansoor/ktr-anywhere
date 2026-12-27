@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.parity;
 
 import io.github.rmansoor.ktra.compiler.CompileResult;
@@ -244,6 +245,20 @@ class ExamplesParityTest {
         assertEquals(exp.get(0), act.get(0), "the header");
         assertEquals(exp.stream().skip(1).sorted().toList(),
                 act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
+    }
+
+    /** Merge Join with NULL keys on both sides, for each join type: Kettle joins NULL with NULL (Pan, PDI 10.1). */
+    @Test
+    void mergeJoinsMatchKettleWhenKeysAreNull() throws IOException {
+        for (String kind : List.of("inner", "left", "right", "full")) {
+            run("joinnull", "joinnull_" + kind + ".ktr");
+            List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("joinnull").resolve("kettle")
+                    .resolve("join_" + kind + ".txt"));
+            List<String> act = LocalSpark.readRawLines(OUT.resolve("joinnull").resolve("join_" + kind));
+            assertEquals(exp.get(0), act.get(0), kind + ": the header");
+            assertEquals(exp.stream().skip(1).sorted().toList(),
+                    act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList(), kind);
+        }
     }
 
     @Test

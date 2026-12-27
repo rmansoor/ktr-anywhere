@@ -14,7 +14,7 @@ Early. What works today, and how it was checked:
 
 | Part | State | Checked by |
 |---|---|---|
-| `.ktr` to plan compiler | 24 step types (table below) | unit tests on the example transformations |
+| `.ktr` to plan compiler | 29 step types (table below). On the 189 sample transformations that ship with PDI 10.1 CE, none compiles yet (see "How much of a real estate runs"). A step setting that ktra does not read and that is not at Kettle's default is reported as a warning | unit tests on the example transformations |
 | Spark SQL backend (Databricks and open source Spark dialects) | works | the example transformations and the semantics cases run on a local Apache Spark 4.0.1 and match the expected files |
 | Databricks serverless submitter (SQL Statement Execution API, OAuth M2M or token) | works | both example transformations ran on a Databricks serverless SQL warehouse (Unity Catalog volume for input and output) and their output equals the expected files. Also unit tests against a local fake workspace. OAuth M2M is only tested against the fake |
 | Flink SQL backend, batch mode | works. Needs Flink 2.4 or later for CSV files with a header | the example transformations and the semantics cases run on a local Flink 2.4.0 and match |
@@ -24,6 +24,23 @@ Early. What works today, and how it was checked:
 | Table Input and Output | works | the table example ran on local Spark and on a Databricks serverless warehouse: schema capture, drift check, truncate and write |
 | Spoon plugin for PDI 10.1 (run from the Run dialog) | works below the user interface | unit tests with PDI 10.1's own classes. An integration test loads the packaged plugin into a real PDI 10.1 environment next to all of PDI's plugins, fires Spoon's run extension point with Spoon's own run configuration handler, and the run went to Databricks serverless with output equal to the expected file. **Not tested: the menu item, the targets dialog and the progress window. They need a person to click through Spoon once** |
 | Real Kettle comparison | matches | `scripts/kettle-goldens.sh` runs the orders, join, clean, route, concat and formats examples in real PDI 10.1 (Pan), and its output is in `examples/*/kettle`. The parity tests compare ktra with all 13 outputs on local Spark and Flink (join and route as sorted rows). `formats` covers field lengths, precisions and masks |
+
+## How much of a real estate runs
+
+The examples in this repository run and match Kettle. Real transformations are another matter. Measured on 2026-12-27
+with `ktra check` on every `.ktr` in the `samples` folder of PDI 10.1 CE (189 files): **0 compile**. These are feature
+demos, so they lean towards unusual steps, but the blockers are everyday ones:
+
+| Blocker (count of steps or files) | Why |
+|---|---|
+| Step types ktra does not have (368 steps): Modified JavaScript, Data Grid, Excel Input, Get data from XML, User Defined Java Class | Scripts and file formats do not turn into SQL, or are not built yet |
+| Several hops into one step (74 files) | Kettle merges the rows; not built yet |
+| `Null if` or `Default` on an output field (60), forced enclosure (18) | Text output options not built yet |
+| Group By aggregate types (16), date constants (15), other database connections (13) | Not built yet, or the query would run on the wrong engine |
+
+So "run unchanged `.ktr` files" is true for the supported steps and options and for the examples, and `ktra check`
+tells you before a run which file is outside them. To count a folder of your own, run `ktra check` over it and look at
+the `ERROR` lines; this number is the one to watch, not the list of steps.
 
 ## Quick start
 
@@ -376,7 +393,16 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 ## Known differences from a Kettle run
 
-`ktra check` reports these as warnings when they apply.
+`ktra check` reports these as warnings or errors when they apply.
+
+- Settings of a step that ktra does not read are listed in one warning per step, but only when they differ from what
+  Kettle gives a new step (the defaults come from PDI 10.1, `scripts/kettle-step-defaults.sh`). A list of fields is
+  checked by the step's own converter, item by item.
+- Error handling (an error hop), step copies above 1 on steps that keep state, partitioning and cluster schemas are
+  errors: Kettle applies them and ktra does not, so the result would differ.
+- A text output with a file extension is written to a folder named `NAME.EXTENSION`, as Kettle names the file.
+- A variable with no value in a file path is an error, not a warning.
+- Merge Join joins a NULL key with a NULL key, as Kettle does (`examples/joinnull`, all four join types).
 
 - Kettle's Group By and Merge Join expect sorted input and misbehave without it. This engine groups and joins
   correctly either way, so results can differ from a Kettle run that had unsorted input.

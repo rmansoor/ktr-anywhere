@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs examples/formats on a real Flink cluster through the SQL Gateway with --flink-functions-jar, and checks:
 #   1. the jar is added to the session and the job runs on the TaskManager with the function (it is not in lib)
 #   2. every output equals what PDI 10.1 wrote (examples/formats/kettle)

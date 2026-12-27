@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.compiler;
 
 import io.github.rmansoor.ktra.ir.Diagnostic;
@@ -141,6 +142,18 @@ public final class KtrCompiler {
                 diags.add(Diagnostic.warn(null, "Variable '" + v + "' is not defined and was left as written. "
                         + "Pass it with a parameter"));
             }
+            // A path with a variable that has no value would be read or written under that literal name.
+            for (Node n : p.nodes()) {
+                String path = switch (n) {
+                    case Node.CsvSource c -> c.path();
+                    case Node.TextSink t -> t.path();
+                    default -> null;
+                };
+                if (path != null && (path.contains("${") || path.contains("%%"))) {
+                    diags.add(Diagnostic.error(n.id(), "The path '" + path + "' still has a variable with no value. "
+                            + "Pass it with a parameter (-P NAME=...)"));
+                }
+            }
             for (String step : options.windows().keySet()) {
                 boolean groupBy = p.nodes().stream().anyMatch(n -> n.id().equals(step) && n instanceof Node.GroupBy);
                 if (!groupBy) {
@@ -200,6 +213,15 @@ public final class KtrCompiler {
 
         /** Reads the steps and hops. Returns null when the file is not a transformation. */
         private Partial partial() {
+            java.util.Set<Element> touched = Xml.pushTracking();
+            try {
+                return partial(touched);
+            } finally {
+                Xml.popTracking();
+            }
+        }
+
+        private Partial partial(java.util.Set<Element> touched) {
             if (!"transformation".equals(root.getTagName())) {
                 diags.add(Diagnostic.error(null, "The file is not a transformation (root element <"
                         + root.getTagName() + ">)"));
@@ -241,7 +263,9 @@ public final class KtrCompiler {
                     continue;
                 }
                 steps.put(stepName, new StepInfo(stepName, type, s, distributes(Xml.text(s, "distribute"))));
+                refuseSettingsThatChangeTheResult(stepName, type, s);
             }
+            refuseErrorHandling();
 
             Steps converter = new Steps(vars, diags, steps, options, TableSteps.connections(root));
             List<Node> nodes = new ArrayList<>();
@@ -278,7 +302,176 @@ public final class KtrCompiler {
 
             List<Edge> edges = buildEdges(converted, exit);
             edges.addAll(extraEdges);
+            reportUnreadSettings(touched, converted);
             return new Partial(nameOf(), nodes, edges);
+        }
+
+        /** Steps that run as several copies without changing the result: they work on one row at a time. */
+        private static final java.util.Set<String> ROW_BY_ROW = java.util.Set.of("FilterRows", "SelectValues",
+                "Calculator", "Constant", "ValueMapper", "IfNull", "StringOperations", "ReplaceString", "ConcatFields",
+                "SwitchCase", "NumberRange", "Dummy");
+
+        /**
+         * Settings of a step that Kettle applies and that change what it does: copies, partitioning and clustering.
+         * They used to be dropped without a word. Now each is refused until it is implemented.
+         */
+        private void refuseSettingsThatChangeTheResult(String stepName, String type, Element s) {
+            String copies = Xml.text(s, "copies", "1").trim();
+            int n = 1;
+            try {
+                n = Integer.parseInt(vars.apply(copies));
+            } catch (NumberFormatException e) {
+                diags.add(Diagnostic.error(stepName, "The number of copies '" + copies + "' is not a number"));
+            }
+            if (n > 1 && !ROW_BY_ROW.contains(type)) {
+                diags.add(Diagnostic.error(stepName, "The step runs in " + n + " copies. Kettle runs each copy with its "
+                        + "own state (counters, files, lookups, order), ktra runs the step once, so the result would "
+                        + "differ. Set the number of copies to 1"));
+            }
+            Element part = Xml.child(s, "partitioning");
+            String method = part == null ? "none" : Xml.text(part, "method", "none").trim();
+            if (!method.equalsIgnoreCase("none") && !method.isEmpty()) {
+                diags.add(Diagnostic.error(stepName, "Step partitioning ('" + method + "') is not supported"));
+            }
+            if (!Xml.isBlank(Xml.text(s, "cluster_schema"))) {
+                diags.add(Diagnostic.error(stepName, "A cluster schema on a step is not supported"));
+            }
+        }
+
+        /**
+         * Error handling of a step (the error hop). Kettle sends only the rows that failed to the error step, with
+         * error fields added. ktra has no failed rows to send, so it would treat the hop as a plain copy hop and send
+         * every row. Refused until it is implemented.
+         */
+        private void refuseErrorHandling() {
+            for (Element handling : Xml.children(root, "step_error_handling")) {
+                for (Element error : Xml.children(handling, "error")) {
+                    if (Xml.yes(error, "is_enabled")) {
+                        String source = Xml.text(error, "source_step", "").trim();
+                        diags.add(Diagnostic.error(source, "The step has error handling (an error hop to '"
+                                + Xml.text(error, "target_step", "").trim() + "'). Kettle sends only the rows that fail "
+                                + "to that step; ktra does not implement it and would send every row. Remove the error "
+                                + "handling, or run this transformation in Kettle"));
+                    }
+                }
+            }
+        }
+
+        /** Names that Kettle writes into every step and that do not change what it does here. */
+        private static final java.util.Set<String> INERT = java.util.Set.of("GUI", "xloc", "yloc", "draw",
+                "description", "distribute", "custom_distribution", "copies", "partitioning", "method", "schema_name",
+                "cluster_schema", "remotesteps", "input", "output",
+                // Checked with Pan on PDI 10.1: CSV Input with lazy conversion on and off gives the same text
+                // for numbers, integers and dates that go straight to a Text File Output.
+                "lazy_conversion", "lazy_conversion_active");
+
+        /** Settings of one step type that have no effect in ktra, by step type and path. */
+        private static final Map<String, java.util.Set<String>> INERT_BY_TYPE = Map.of(
+                // Concat Fields shares the settings of Text File Output; it writes no file, so a line format is moot.
+                "ConcatFields", java.util.Set.of("format"));
+
+        /**
+         * What Kettle gives each setting of a new step, by step type and path (from PDI 10.1, see
+         * scripts/kettle-step-defaults.sh). A setting that nothing read and that is still at its default is not worth a
+         * warning: it is what the step does anyway.
+         */
+        private static final Map<String, String> KETTLE_DEFAULTS = loadDefaults();
+
+        private static Map<String, String> loadDefaults() {
+            Map<String, String> m = new HashMap<>();
+            try (java.io.InputStream in = KtrCompiler.class.getResourceAsStream("kettle-step-defaults.tsv")) {
+                if (in != null) {
+                    for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                            .split("\n")) {
+                        String[] p = line.split("\t", 3);
+                        if (p.length == 3) {
+                            m.put(p[0] + "\t" + p[1], p[2]);
+                        }
+                    }
+                }
+            } catch (java.io.IOException e) {
+                // Without the defaults every unread setting with a value is reported.
+            }
+            return m;
+        }
+
+        /** Step types that read their XML without the helpers in {@link Xml}: all their settings are read. */
+        private static final java.util.Set<String> OWN_READERS = java.util.Set.of("KafkaConsumerInput",
+                "KafkaProducerOutput");
+
+        /**
+         * Settings in a step that nothing in the compiler read. They have no effect in ktra, and Kettle would apply
+         * them, so a run can differ without any other sign. One warning per step lists them.
+         */
+        private void reportUnreadSettings(java.util.Set<Element> touched, Map<String, Node> converted) {
+            for (StepInfo s : steps.values()) {
+                if (!converted.containsKey(s.name()) || OWN_READERS.contains(s.type())) {
+                    continue;
+                }
+                Map<String, String> unread = new java.util.LinkedHashMap<>();
+                collectUnread(s.type(), s.el(), touched, "", unread);
+                if (!unread.isEmpty()) {
+                    String shown = unread.entrySet().stream().limit(6)
+                            .map(e -> e.getKey() + "=" + abbreviate(e.getValue()))
+                            .collect(java.util.stream.Collectors.joining(", "));
+                    diags.add(Diagnostic.warn(s.name(), "ktra does not read these settings, so they have no effect "
+                            + "here, and Kettle would apply them: " + shown
+                            + (unread.size() > 6 ? " and " + (unread.size() - 6) + " more" : "")));
+                }
+            }
+        }
+
+        private static String abbreviate(String v) {
+            String t = v.trim().replaceAll("\\s+", " ");
+            return t.length() > 24 ? t.substring(0, 21) + "..." : t;
+        }
+
+        private static void collectUnread(String type, Element e, java.util.Set<Element> touched, String path,
+                                          Map<String, String> out) {
+            Map<String, Integer> count = new HashMap<>();
+            for (org.w3c.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+                if (n instanceof Element c) {
+                    count.merge(c.getTagName(), 1, Integer::sum);
+                }
+            }
+            for (org.w3c.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+                if (!(n instanceof Element c) || INERT.contains(c.getTagName())) {
+                    continue;
+                }
+                // A list of fields, keys or values is checked by the converter of the step, item by item.
+                if (count.get(c.getTagName()) > 1 || LIST_ITEMS.contains(c.getTagName())) {
+                    continue;
+                }
+                boolean leaf = !hasElementChild(c);
+                if (touched.contains(c)) {
+                    if (!leaf) {
+                        collectUnread(type, c, touched, path + c.getTagName() + "/", out);
+                    }
+                } else if (leaf) {
+                    String text = c.getTextContent();
+                    String dflt = KETTLE_DEFAULTS.get(type + "\t" + path + c.getTagName());
+                    boolean atDefault = dflt != null && dflt.trim().equalsIgnoreCase(text.trim());
+                    boolean inert = INERT_BY_TYPE.getOrDefault(type, java.util.Set.of())
+                            .contains(path + c.getTagName());
+                    if (!Xml.isBlank(text) && !atDefault && !inert) {
+                        out.putIfAbsent(path + c.getTagName(), text);
+                    }
+                } else {
+                    collectUnread(type, c, touched, path + c.getTagName() + "/", out);
+                }
+            }
+        }
+
+        private static final java.util.Set<String> LIST_ITEMS = java.util.Set.of("field", "key", "value", "condition",
+                "calculation", "meta", "remove", "mapping");
+
+        private static boolean hasElementChild(Element e) {
+            for (org.w3c.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+                if (n instanceof Element) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private String nameOf() {

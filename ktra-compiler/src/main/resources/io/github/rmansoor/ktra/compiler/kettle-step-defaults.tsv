@@ -1,0 +1,2121 @@
+Abort	abort_option	ABORT
+Abort	always_log_rows	Y
+Abort	message	
+Abort	row_threshold	0
+AccessInput	extensionFieldName	
+AccessInput	fields	
+AccessInput	file	
+AccessInput	filefield	N
+AccessInput	filename_Field	
+AccessInput	hiddenFieldName	
+AccessInput	include	N
+AccessInput	include_field	
+AccessInput	isaddresult	Y
+AccessInput	lastModificationTimeFieldName	
+AccessInput	limit	0
+AccessInput	pathFieldName	
+AccessInput	resetrownumber	N
+AccessInput	rootUriNameFieldName	
+AccessInput	rownum	N
+AccessInput	rownum_field	
+AccessInput	shortFileFieldName	
+AccessInput	sizeFieldName	
+AccessInput	table_name	
+AccessInput	tablename	N
+AccessInput	tablename_field	
+AccessInput	uriNameFieldName	
+AccessOutput	add_to_result_filenames	Y
+AccessOutput	commit_size	500
+AccessOutput	create_file	Y
+AccessOutput	create_table	Y
+AccessOutput	do_not_open_newfile_init	N
+AccessOutput	filename	
+AccessOutput	table	
+AccessOutput	truncate	N
+AddXML	encoding	UTF-8
+AddXML	fields	
+AddXML	file/omitNullValues	N
+AddXML	file/omitXMLheader	Y
+AddXML	valueName	xmlvaluename
+AddXML	xml_repeat_element	Row
+AnalyticQuery	fields	
+AnalyticQuery	group	
+Append	head_name	
+Append	tail_name	
+AutoDoc	file_type_field	
+AutoDoc	filename_field	
+AutoDoc	include_creation	Y
+AutoDoc	include_description	Y
+AutoDoc	include_extended_description	Y
+AutoDoc	include_image	Y
+AutoDoc	include_image_area_list	N
+AutoDoc	include_last_exec_result	N
+AutoDoc	include_logging_config	Y
+AutoDoc	include_modification	Y
+AutoDoc	include_name	Y
+AutoDoc	output_type	PDF
+AutoDoc	target_file	${Internal.Entry.Current.Directory}/kettle-autodoc.pdf
+AvroInputNew	allowNullForMissingFields	N
+AvroInputNew	dataLocation	
+AvroInputNew	dataLocationType	0
+AvroInputNew	fields	
+AvroInputNew	isCacheSchemas	N
+AvroInputNew	lookupFields	
+AvroInputNew	passing_through_fields	N
+AvroInputNew	schemaLocation	
+AvroInputNew	schemaLocationType	0
+AvroInputNew	sourceFormat	0
+AvroOutput	compression	
+AvroOutput	dateInFileName	N
+AvroOutput	dateTimeFormat	
+AvroOutput	docValue	
+AvroOutput	fields	
+AvroOutput	filename	
+AvroOutput	namespace	
+AvroOutput	overrideOutput	N
+AvroOutput	recordName	
+AvroOutput	schemaFilename	
+AvroOutput	timeInFileName	N
+BlockUntilStepsFinish	steps	
+BlockingStep	cache_size	5000
+BlockingStep	compress	Y
+BlockingStep	directory	%%java.io.tmpdir%%
+BlockingStep	pass_all_rows	N
+BlockingStep	prefix	block
+Calculator	failIfNoFile	Y
+CallEndpointStep	endpointPath	
+CallEndpointStep	fields	
+CallEndpointStep	httpMethod	
+CallEndpointStep	isBypassingAuthentication	N
+CallEndpointStep	isEndpointFromField	N
+CallEndpointStep	isModuleFromField	N
+CallEndpointStep	moduleName	
+CallEndpointStep	password	password
+CallEndpointStep	responseTimeField	
+CallEndpointStep	resultField	result
+CallEndpointStep	serverUrl	http://localhost:8080/pentaho
+CallEndpointStep	statusCodeField	
+CallEndpointStep	userName	admin
+CassandraInput	cassandra_host	localhost
+CassandraInput	cassandra_port	9042
+CassandraInput	cql_select_query	SELECT <fields> FROM <table> WHERE <condition>;
+CassandraInput	execute_for_each_row	N
+CassandraInput	use_compression	N
+CassandraOutput	batch_size	100
+CassandraOutput	cassandra_host	localhost
+CassandraOutput	cassandra_port	9042
+CassandraOutput	cql_sub_batch_size	10
+CassandraOutput	create_table	Y
+CassandraOutput	dont_complain_apriori_cql	N
+CassandraOutput	insert_fields_not_in_meta	N
+CassandraOutput	schema_host	localhost
+CassandraOutput	schema_port	9042
+CassandraOutput	truncate_table	N
+CassandraOutput	ttl_unit	None
+CassandraOutput	unlogged_batch	N
+CassandraOutput	update_cassandra_meta	N
+CassandraOutput	use_compression	N
+ChangeFileEncoding	addsourceresultfilenames	N
+ChangeFileEncoding	addtargetresultfilenames	N
+ChangeFileEncoding	createparentfolder	N
+ChangeFileEncoding	filenamefield	
+ChangeFileEncoding	sourceencoding	UTF-8
+ChangeFileEncoding	targetencoding	
+ChangeFileEncoding	targetfilenamefield	
+CheckSum	checksumtype	CRC32
+CheckSum	compatibilityMode	N
+CheckSum	evaluationMethod	BYTES
+CheckSum	fields	
+CheckSum	oldChecksumBehaviour	N
+CheckSum	resultType	hexadecimal
+CheckSum	resultfieldName	
+CloneRow	addcloneflag	N
+CloneRow	addclonenum	N
+CloneRow	cloneflagfield	
+CloneRow	clonenumfield	
+CloneRow	nrclonefield	
+CloneRow	nrcloneinfield	N
+CloneRow	nrclones	0
+ClosureGenerator	child_id_field	
+ClosureGenerator	distance_field	
+ClosureGenerator	is_root_zero	N
+ClosureGenerator	parent_id_field	
+ColumnExists	columnnamefield	
+ColumnExists	connection	
+ColumnExists	istablenameInfield	N
+ColumnExists	resultfieldname	result
+ColumnExists	schemaname	
+ColumnExists	tablename	
+ColumnExists	tablenamefield	
+CombinationLookup	cache_size	9999
+CombinationLookup	commit	100
+CombinationLookup	connection	
+CombinationLookup	crc	N
+CombinationLookup	crcfield	hashcode
+CombinationLookup	fields/return/creation_method	
+CombinationLookup	fields/return/name	technical/surrogate key field
+CombinationLookup	fields/return/use_autoinc	N
+CombinationLookup	last_update_field	
+CombinationLookup	preloadCache	N
+CombinationLookup	replace	N
+CombinationLookup	schema	
+CombinationLookup	sequence	
+CombinationLookup	table	dim table name
+ConcatFields	ConcatFields/removeSelectedFields	N
+ConcatFields	ConcatFields/targetFieldLength	0
+ConcatFields	ConcatFields/targetFieldName	
+ConcatFields	compression	None
+ConcatFields	create_parent_folder	Y
+ConcatFields	enclosure	"
+ConcatFields	enclosure_fix_disabled	N
+ConcatFields	enclosure_forced	N
+ConcatFields	encoding	
+ConcatFields	endedLine	
+ConcatFields	fields	
+ConcatFields	file/SpecifyFormat	N
+ConcatFields	file/add_date	N
+ConcatFields	file/add_time	N
+ConcatFields	file/add_to_result_filenames	Y
+ConcatFields	file/append	N
+ConcatFields	file/date_time_format	
+ConcatFields	file/do_not_open_new_file_init	N
+ConcatFields	file/extention	txt
+ConcatFields	file/fast_dump	N
+ConcatFields	file/haspartno	N
+ConcatFields	file/name	
+ConcatFields	file/pad	N
+ConcatFields	file/servlet_output	N
+ConcatFields	file/split	N
+ConcatFields	file/splitevery	
+ConcatFields	fileNameField	
+ConcatFields	fileNameInField	N
+ConcatFields	footer	N
+ConcatFields	format	DOS
+ConcatFields	header	N
+ConcatFields	separator	;
+Constant	fields	
+CreditCardValidator	cardtype	card type
+CreditCardValidator	fieldname	
+CreditCardValidator	notvalidmsg	not valid message
+CreditCardValidator	onlydigits	N
+CreditCardValidator	resultfieldname	result
+CsvInput	add_filename_result	N
+CsvInput	buffer_size	50000
+CsvInput	enclosure	"
+CsvInput	encoding	
+CsvInput	fields	
+CsvInput	filename	
+CsvInput	filename_field	
+CsvInput	format	mixed
+CsvInput	header	Y
+CsvInput	include_filename	N
+CsvInput	lazy_conversion	Y
+CsvInput	newline_possible	N
+CsvInput	parallel	N
+CsvInput	rownum_field	
+CsvInput	separator	,
+CubeInput	addfilenameresult	N
+CubeInput	file/name	file
+CubeInput	limit	0
+CubeOutput	file/add_to_result_filenames	N
+CubeOutput	file/do_not_open_newfile_init	N
+CubeOutput	file/name	file.cube
+DBJoin	connection	
+DBJoin	outer_join	N
+DBJoin	parameter	
+DBJoin	replace_vars	N
+DBJoin	rowlimit	0
+DBJoin	sql	
+DBLookup	cache	N
+DBLookup	cache_load_all	N
+DBLookup	cache_size	0
+DBLookup	connection	
+DBLookup	lookup/eat_row_on_failure	N
+DBLookup	lookup/fail_on_multiple	N
+DBLookup	lookup/orderby	
+DBLookup	lookup/schema	
+DBLookup	lookup/table	lookup table
+DBProc	auto_commit	Y
+DBProc	connection	
+DBProc	lookup	
+DBProc	procedure	
+DBProc	result/name	result
+DBProc	result/type	Number
+DataGrid	data	
+DataGrid	fields	
+Delay	scaletime	seconds
+Delay	timeout	1
+Delete	commit	100
+Delete	connection	
+Delete	lookup/schema	
+Delete	lookup/table	lookup table
+Denormaliser	fields	
+Denormaliser	group	
+Denormaliser	key_field	
+DetectLastRow	resultfieldname	result
+DimensionLookup	cache_size	5000
+DimensionLookup	commit	100
+DimensionLookup	connection	
+DimensionLookup	fields/date/from	date_from
+DimensionLookup	fields/date/name	
+DimensionLookup	fields/date/to	date_to
+DimensionLookup	fields/return/creation_method	
+DimensionLookup	fields/return/name	
+DimensionLookup	fields/return/rename	
+DimensionLookup	fields/return/use_autoinc	N
+DimensionLookup	fields/return/version	version
+DimensionLookup	max_year	2199
+DimensionLookup	min_year	1900
+DimensionLookup	preload_cache	N
+DimensionLookup	schema	
+DimensionLookup	sequence	
+DimensionLookup	start_date_alternative	none
+DimensionLookup	start_date_field_name	
+DimensionLookup	table	dim table name
+DimensionLookup	update	Y
+DimensionLookup	useBatch	N
+DimensionLookup	use_start_date_alternative	N
+DynamicSQLRow	connection	
+DynamicSQLRow	outer_join	N
+DynamicSQLRow	query_only_on_change	N
+DynamicSQLRow	replace_vars	N
+DynamicSQLRow	rowlimit	0
+DynamicSQLRow	sql	
+DynamicSQLRow	sql_fieldname	
+ExcelInput	accept_field	
+ExcelInput	accept_filenames	N
+ExcelInput	accept_stepname	
+ExcelInput	add_to_result_filenames	Y
+ExcelInput	bad_line_files_destination_directory	
+ExcelInput	bad_line_files_extension	warning
+ExcelInput	encoding	
+ExcelInput	error_ignored	N
+ExcelInput	error_line_files_destination_directory	
+ExcelInput	error_line_files_extension	error
+ExcelInput	error_line_skipped	N
+ExcelInput	extensionFieldName	
+ExcelInput	fields	
+ExcelInput	file	
+ExcelInput	header	Y
+ExcelInput	hiddenFieldName	
+ExcelInput	lastModificationTimeFieldName	
+ExcelInput	limit	0
+ExcelInput	line_number_files_destination_directory	
+ExcelInput	line_number_files_extension	line
+ExcelInput	noempty	Y
+ExcelInput	password	Encrypted
+ExcelInput	pathFieldName	
+ExcelInput	rootUriNameFieldName	
+ExcelInput	rownumfield	
+ExcelInput	sheetrownumfield	
+ExcelInput	sheets	
+ExcelInput	shortFileFieldName	
+ExcelInput	sizeFieldName	
+ExcelInput	spreadsheet_type	JXL
+ExcelInput	stoponempty	N
+ExcelInput	strict_types	N
+ExcelInput	uriNameFieldName	
+ExcelOutput	add_to_result_filenames	Y
+ExcelOutput	append	N
+ExcelOutput	custom/header_alignment	left
+ExcelOutput	custom/header_background_color	none
+ExcelOutput	custom/header_font_bold	N
+ExcelOutput	custom/header_font_color	black
+ExcelOutput	custom/header_font_italic	N
+ExcelOutput	custom/header_font_name	arial
+ExcelOutput	custom/header_font_orientation	horizontal
+ExcelOutput	custom/header_font_size	10
+ExcelOutput	custom/header_font_underline	no
+ExcelOutput	custom/header_image	
+ExcelOutput	custom/header_row_height	255
+ExcelOutput	custom/row_background_color	none
+ExcelOutput	custom/row_font_color	black
+ExcelOutput	custom/row_font_name	arial
+ExcelOutput	custom/row_font_size	10
+ExcelOutput	encoding	
+ExcelOutput	fields	
+ExcelOutput	file/SpecifyFormat	N
+ExcelOutput	file/add_date	N
+ExcelOutput	file/add_time	N
+ExcelOutput	file/autosizecolums	N
+ExcelOutput	file/create_parent_folder	N
+ExcelOutput	file/date_time_format	
+ExcelOutput	file/do_not_open_newfile_init	N
+ExcelOutput	file/extention	xls
+ExcelOutput	file/name	file
+ExcelOutput	file/nullisblank	N
+ExcelOutput	file/password	Encrypted
+ExcelOutput	file/protect_sheet	N
+ExcelOutput	file/sheetname	Sheet1
+ExcelOutput	file/split	N
+ExcelOutput	file/splitevery	0
+ExcelOutput	file/tempdirectory	
+ExcelOutput	file/usetempfiles	N
+ExcelOutput	footer	N
+ExcelOutput	header	Y
+ExcelOutput	template/append	N
+ExcelOutput	template/enabled	N
+ExcelOutput	template/filename	template.xls
+ExecProcess	argumentFields	
+ExecProcess	argumentsInFields	N
+ExecProcess	errorfieldname	Error output
+ExecProcess	exitvaluefieldname	Exit value
+ExecProcess	failwhennotsuccess	N
+ExecProcess	outputlinedelimiter	
+ExecProcess	processfield	
+ExecProcess	resultfieldname	Result output
+ExecSQL	arguments	
+ExecSQL	connection	
+ExecSQL	delete_field	
+ExecSQL	execute_each_row	N
+ExecSQL	insert_field	
+ExecSQL	quoteString	N
+ExecSQL	read_field	
+ExecSQL	replace_variables	N
+ExecSQL	set_params	N
+ExecSQL	single_statement	N
+ExecSQL	sql	
+ExecSQL	update_field	
+ExecSQLRow	commit	1
+ExecSQLRow	connection	
+ExecSQLRow	delete_field	
+ExecSQLRow	insert_field	
+ExecSQLRow	read_field	
+ExecSQLRow	sendOneStatement	Y
+ExecSQLRow	sqlFromfile	N
+ExecSQLRow	sql_field	
+ExecSQLRow	update_field	
+FieldSplitter	delimiter	,
+FieldSplitter	enclosure	
+FieldSplitter	fields	
+FieldSplitter	splitfield	
+FieldsChangeSequence	fields	
+FieldsChangeSequence	increment	1
+FieldsChangeSequence	resultfieldName	
+FieldsChangeSequence	start	1
+FileExists	addresultfilenames	N
+FileExists	filenamefield	
+FileExists	filetypefieldname	
+FileExists	includefiletype	N
+FileExists	resultfieldname	result
+FileLocked	addresultfilenames	N
+FileLocked	filenamefield	
+FileLocked	resultfieldname	result
+FilesToResult	file_type	GENERAL
+FilesToResult	filename_field	
+FilterRows	compare/condition/function	=
+FilterRows	compare/condition/leftvalue	
+FilterRows	compare/condition/negated	N
+FilterRows	compare/condition/rightvalue	
+FilterRows	send_false_to	
+FilterRows	send_true_to	
+FixedInput	add_to_result_filenames	N
+FixedInput	buffer_size	50000
+FixedInput	encoding	
+FixedInput	fields	
+FixedInput	file_type	NONE
+FixedInput	filename	
+FixedInput	header	Y
+FixedInput	lazy_conversion	Y
+FixedInput	line_feed	Y
+FixedInput	line_width	80
+FixedInput	parallel	N
+Flattener	field_name	
+Flattener	fields	
+FuzzyMatch	algorithm	levenshtein
+FuzzyMatch	caseSensitive	N
+FuzzyMatch	closervalue	Y
+FuzzyMatch	from	
+FuzzyMatch	lookup	
+FuzzyMatch	lookupfield	
+FuzzyMatch	mainstreamfield	
+FuzzyMatch	maximalValue	1
+FuzzyMatch	minimalValue	0
+FuzzyMatch	outputmatchfield	match
+FuzzyMatch	outputvaluefield	measure value
+FuzzyMatch	separator	,
+GPLoad	connection	
+GPLoad	control_file	control${Internal.Step.CopyNr}.cfg
+GPLoad	data_file	load${Internal.Step.CopyNr}.dat
+GPLoad	delimiter	,
+GPLoad	enclose_numbers	N
+GPLoad	encoding	
+GPLoad	erase_files	Y
+GPLoad	error_table	
+GPLoad	errors	50
+GPLoad	gpload_path	/usr/local/greenplum-db/bin/gpload
+GPLoad	load_action	insert
+GPLoad	load_method	AUTO_END
+GPLoad	local_hosts	
+GPLoad	localhost_port	
+GPLoad	log_file	
+GPLoad	null_as	
+GPLoad	schema	
+GPLoad	table	target load table
+GPLoad	update_condition	
+GetFileNames	doNotFailIfNoFile	N
+GetFileNames	dynamic_include_subfolders	N
+GetFileNames	exclude_wildcard_Field	
+GetFileNames	file	
+GetFileNames	filefield	N
+GetFileNames	filename_Field	
+GetFileNames	filter/filterfiletype	all_files
+GetFileNames	isaddresult	Y
+GetFileNames	limit	0
+GetFileNames	rownum	N
+GetFileNames	rownum_field	
+GetFileNames	wildcard_Field	
+GetFilesRowsCount	file	
+GetFilesRowsCount	filefield	N
+GetFilesRowsCount	filename_Field	
+GetFilesRowsCount	files_count	N
+GetFilesRowsCount	files_count_fieldname	
+GetFilesRowsCount	isaddresult	Y
+GetFilesRowsCount	row_separator	
+GetFilesRowsCount	rows_count_fieldname	rowscount
+GetFilesRowsCount	rowseparator_format	CR
+GetFilesRowsCount	smartCount	N
+GetRepositoryNames	file/directory	/
+GetRepositoryNames	file/exclude_name_mask	
+GetRepositoryNames	file/include_subfolders	Y
+GetRepositoryNames	file/name_mask	.*
+GetRepositoryNames	object_type	All
+GetRepositoryNames	rownum	Y
+GetRepositoryNames	rownum_field	rownr
+GetSessionVariableStep	fields	
+GetSlaveSequence	increment	10000
+GetSlaveSequence	seqname	Slave Sequence Name -- To be configured
+GetSlaveSequence	slave	slave server name
+GetSlaveSequence	valuename	id
+GetSubFolders	file	
+GetSubFolders	foldername_dynamic	N
+GetSubFolders	foldername_field	
+GetSubFolders	limit	0
+GetSubFolders	rownum	N
+GetSubFolders	rownum_field	
+GetTableNames	addSchemaInOutput	N
+GetTableNames	connection	
+GetTableNames	dynamicSchema	N
+GetTableNames	includeCatalog	N
+GetTableNames	includeProcedure	Y
+GetTableNames	includeSchema	N
+GetTableNames	includeSynonym	Y
+GetTableNames	includeTable	Y
+GetTableNames	includeView	Y
+GetTableNames	issystemobjectfieldname	is system
+GetTableNames	objecttypefieldname	type
+GetTableNames	schemaNameField	
+GetTableNames	schemaname	
+GetTableNames	sqlcreationfieldname	
+GetTableNames	tablenamefieldname	tablename
+GetVariable	fields	
+GroupBy	add_linenr	N
+GroupBy	all_rows	N
+GroupBy	directory	%%java.io.tmpdir%%
+GroupBy	field_ignore	
+GroupBy	fields	
+GroupBy	give_back_row	N
+GroupBy	group	
+GroupBy	ignore_aggregate	N
+GroupBy	linenr_fieldname	
+GroupBy	prefix	grp
+HL7Input	message_field	
+HTTP	closeIdleConnectionsTime	-1
+HTTP	connectionTimeout	10000
+HTTP	encoding	UTF-8
+HTTP	httpLogin	
+HTTP	httpPassword	Encrypted
+HTTP	lookup	
+HTTP	proxyHost	
+HTTP	proxyPort	
+HTTP	result/code	
+HTTP	result/name	result
+HTTP	result/response_header	
+HTTP	result/response_time	
+HTTP	socketTimeout	10000
+HTTP	url	
+HTTP	urlField	
+HTTP	urlInField	N
+HTTPPOST	closeIdleConnectionsTime	-1
+HTTPPOST	connectionTimeout	10000
+HTTPPOST	encoding	UTF-8
+HTTPPOST	httpLogin	
+HTTPPOST	httpPassword	Encrypted
+HTTPPOST	lookup	
+HTTPPOST	postafile	N
+HTTPPOST	proxyHost	
+HTTPPOST	proxyPort	
+HTTPPOST	requestEntity	
+HTTPPOST	result/code	
+HTTPPOST	result/name	result
+HTTPPOST	result/response_header	
+HTTPPOST	result/response_time	
+HTTPPOST	socketTimeout	10000
+HTTPPOST	url	
+HTTPPOST	urlField	
+HTTPPOST	urlInField	N
+IfNull	fields	
+IfNull	replaceAllByValue	
+IfNull	replaceAllMask	
+IfNull	selectFields	N
+IfNull	selectValuesType	N
+IfNull	setEmptyStringAll	N
+IfNull	valuetypes	
+InfobrightOutput	agent_port	5555
+InfobrightOutput	charset	ISO-8859-1
+InfobrightOutput	commit	1000
+InfobrightOutput	connection	
+InfobrightOutput	data_format	TXT_VARIABLE
+InfobrightOutput	debug_file	
+InfobrightOutput	fields	
+InfobrightOutput	ignore_errors	N
+InfobrightOutput	partitioning_daily	N
+InfobrightOutput	partitioning_enabled	N
+InfobrightOutput	partitioning_field	
+InfobrightOutput	partitioning_monthly	N
+InfobrightOutput	return_field	
+InfobrightOutput	return_keys	N
+InfobrightOutput	schema	
+InfobrightOutput	specify_fields	N
+InfobrightOutput	table	
+InfobrightOutput	tablename_field	
+InfobrightOutput	tablename_in_field	N
+InfobrightOutput	tablename_in_table	N
+InfobrightOutput	truncate	N
+InfobrightOutput	use_batch	Y
+Injector	fields	
+InsertUpdate	commit	100
+InsertUpdate	connection	
+InsertUpdate	lookup/schema	
+InsertUpdate	lookup/table	lookup table
+InsertUpdate	update_bypassed	N
+JavaFilter	condition	true
+JavaFilter	send_false_to	
+JavaFilter	send_true_to	
+JobExecutor	directory_path	
+JobExecutor	execution_errors_field	ExecutionNrErrors
+JobExecutor	execution_exit_status_field	ExecutionExitStatus
+JobExecutor	execution_files_retrieved_field	ExecutionFilesRetrieved
+JobExecutor	execution_lines_deleted_field	ExecutionLinesDeleted
+JobExecutor	execution_lines_input_field	ExecutionLinesInput
+JobExecutor	execution_lines_output_field	ExecutionLinesOutput
+JobExecutor	execution_lines_read_field	ExecutionLinesRead
+JobExecutor	execution_lines_rejected_field	ExecutionLinesRejected
+JobExecutor	execution_lines_updated_field	ExecutionLinesUpdated
+JobExecutor	execution_lines_written_field	ExecutionLinesWritten
+JobExecutor	execution_log_channelid_field	ExecutionLogChannelId
+JobExecutor	execution_log_text_field	ExecutionLogText
+JobExecutor	execution_result_field	ExecutionResult
+JobExecutor	execution_result_target_step	
+JobExecutor	execution_time_field	ExecutionTime
+JobExecutor	filename	
+JobExecutor	group_field	
+JobExecutor	group_size	1
+JobExecutor	group_time	
+JobExecutor	job_name	
+JobExecutor	job_object_id	
+JobExecutor	parameters/inherit_all_vars	Y
+JobExecutor	result_files_file_name_field	FileName
+JobExecutor	result_files_target_step	
+JobExecutor	result_rows_target_step	
+JobExecutor	specification_method	filename
+JoinRows	cache_size	500
+JoinRows	compare/condition/function	=
+JoinRows	compare/condition/leftvalue	
+JoinRows	compare/condition/negated	N
+JoinRows	compare/condition/rightvalue	
+JoinRows	directory	%%java.io.tmpdir%%
+JoinRows	main	
+JoinRows	prefix	out
+JsonInput	IsAFile	N
+JsonInput	IsIgnoreEmptyFile	N
+JsonInput	IsInFields	N
+JsonInput	addresultfile	N
+JsonInput	defaultPathLeafToNull	Y
+JsonInput	doNotFailIfNoFile	Y
+JsonInput	extensionFieldName	
+JsonInput	fields	
+JsonInput	file	
+JsonInput	hiddenFieldName	
+JsonInput	ignoreMissingPath	Y
+JsonInput	include	N
+JsonInput	includeNulls	N
+JsonInput	include_field	
+JsonInput	lastModificationTimeFieldName	
+JsonInput	limit	0
+JsonInput	pathFieldName	
+JsonInput	readurl	N
+JsonInput	removeSourceField	N
+JsonInput	rootUriNameFieldName	
+JsonInput	rownum	N
+JsonInput	rownum_field	
+JsonInput	shortFileFieldName	
+JsonInput	sizeFieldName	
+JsonInput	uriNameFieldName	
+JsonInput	valueField	
+JsonOutput	addtoresult	N
+JsonOutput	compatibility_mode	N
+JsonOutput	encoding	UTF-8
+JsonOutput	fields	
+JsonOutput	file/DoNotOpenNewFileInit	N
+JsonOutput	file/add_date	N
+JsonOutput	file/add_time	N
+JsonOutput	file/append	N
+JsonOutput	file/create_parent_folder	N
+JsonOutput	file/extention	js
+JsonOutput	file/haspartno	N
+JsonOutput	file/name	
+JsonOutput	file/servlet_output	N
+JsonOutput	file/split	N
+JsonOutput	jsonBloc	data
+JsonOutput	nrRowsInBloc	1
+JsonOutput	operation_type	writetofile
+JsonOutput	outputValue	outputValue
+KafkaConsumerInput	AUTO_COMMIT	Y
+KafkaConsumerInput	PARALLELISM	1
+KafkaConsumerInput	SUB_STEP	
+KafkaConsumerInput	advancedConfig	
+KafkaConsumerInput	batchDuration	1000
+KafkaConsumerInput	batchSize	1000
+KafkaConsumerInput	clusterName	
+KafkaConsumerInput	connectionType	DIRECT
+KafkaConsumerInput	consumerGroup	
+KafkaConsumerInput	directBootstrapServers	
+KafkaConsumerInput	prefetchMessageCount	100000
+KafkaConsumerInput	transformationPath	
+KafkaProducerOutput	advancedConfig	
+KafkaProducerOutput	clientId	
+KafkaProducerOutput	clusterName	
+KafkaProducerOutput	connectionType	DIRECT
+KafkaProducerOutput	directBootstrapServers	
+KafkaProducerOutput	keyField	
+KafkaProducerOutput	messageField	
+KafkaProducerOutput	topic	
+LDAPInput	dynamicfilter	N
+LDAPInput	dynamicfilterfieldname	
+LDAPInput	dynamicseachfieldname	
+LDAPInput	dynamicsearch	N
+LDAPInput	fields	
+LDAPInput	filterstring	objectclass=*
+LDAPInput	host	
+LDAPInput	limit	0
+LDAPInput	multivaluedseparator	;
+LDAPInput	pagesize	1000
+LDAPInput	password	Encrypted
+LDAPInput	port	389
+LDAPInput	protocol	LDAP
+LDAPInput	rownum	N
+LDAPInput	rownum_field	
+LDAPInput	searchScope	subtree
+LDAPInput	searchbase	
+LDAPInput	timelimit	0
+LDAPInput	trustAllCertificates	N
+LDAPInput	trustStorePassword	Encrypted
+LDAPInput	trustStorePath	
+LDAPInput	useCertificate	N
+LDAPInput	useauthentication	N
+LDAPInput	usepaging	N
+LDAPInput	username	
+LDAPOutput	deleteRDN	Y
+LDAPOutput	derefAliasesType	always
+LDAPOutput	dnFieldName	
+LDAPOutput	failIfNotExist	Y
+LDAPOutput	fields	
+LDAPOutput	host	
+LDAPOutput	multivaluedseparator	;
+LDAPOutput	newDnFieldName	
+LDAPOutput	oldDnFieldName	
+LDAPOutput	operationType	insert
+LDAPOutput	password	Encrypted
+LDAPOutput	port	389
+LDAPOutput	protocol	LDAP
+LDAPOutput	referralType	follow
+LDAPOutput	searchBase	
+LDAPOutput	trustAllCertificates	N
+LDAPOutput	trustStorePassword	Encrypted
+LDAPOutput	trustStorePath	
+LDAPOutput	useCertificate	N
+LDAPOutput	useauthentication	N
+LDAPOutput	username	
+LDIFInput	addtoresultfilename	N
+LDIFInput	contenttype	N
+LDIFInput	contenttype_field	
+LDIFInput	dn	N
+LDIFInput	dn_field	
+LDIFInput	dynamicFilenameField	
+LDIFInput	extensionFieldName	
+LDIFInput	fields	
+LDIFInput	file	
+LDIFInput	filefield	N
+LDIFInput	hiddenFieldName	
+LDIFInput	include	N
+LDIFInput	include_field	
+LDIFInput	lastModificationTimeFieldName	
+LDIFInput	limit	0
+LDIFInput	multiValuedSeparator	,
+LDIFInput	pathFieldName	
+LDIFInput	rootUriNameFieldName	
+LDIFInput	rownum	N
+LDIFInput	rownum_field	
+LDIFInput	shortFileFieldName	
+LDIFInput	sizeFieldName	
+LDIFInput	uriNameFieldName	
+LoadFileInput	DynamicFilenameField	
+LoadFileInput	IsIgnoreEmptyFile	N
+LoadFileInput	IsIgnoreMissingPath	N
+LoadFileInput	IsInFields	N
+LoadFileInput	addresultfile	Y
+LoadFileInput	encoding	
+LoadFileInput	extensionFieldName	
+LoadFileInput	fields	
+LoadFileInput	file	
+LoadFileInput	hiddenFieldName	
+LoadFileInput	include	N
+LoadFileInput	include_field	
+LoadFileInput	lastModificationTimeFieldName	
+LoadFileInput	limit	0
+LoadFileInput	pathFieldName	
+LoadFileInput	rootUriNameFieldName	
+LoadFileInput	rownum	N
+LoadFileInput	rownum_field	
+LoadFileInput	shortFileFieldName	
+LoadFileInput	uriNameFieldName	
+Mail	attachContentField	
+Mail	attachContentFileNameField	
+Mail	attachContentFromField	N
+Mail	auth_password	Encrypted
+Mail	auth_user	
+Mail	comment	
+Mail	contact_person	
+Mail	contact_phone	
+Mail	destination	
+Mail	destinationBCc	
+Mail	destinationCc	
+Mail	dynamicFieldname	
+Mail	dynamicWildcard	
+Mail	dynamicZipFilename	
+Mail	embeddedimages	
+Mail	encoding	
+Mail	importance	
+Mail	include_date	N
+Mail	include_files	N
+Mail	include_subfolders	N
+Mail	isFilenameDynamic	N
+Mail	only_comment	N
+Mail	port	
+Mail	priority	
+Mail	replyToAddresses	
+Mail	replyto	
+Mail	replytoname	
+Mail	secureconnectiontype	
+Mail	sensitivity	
+Mail	server	
+Mail	sourcefilefoldername	
+Mail	sourcewildcard	
+Mail	subject	
+Mail	use_HTML	N
+Mail	use_Priority	N
+Mail	use_auth	N
+Mail	use_secure_auth	N
+Mail	zipFilenameDynamic	N
+Mail	zip_files	N
+Mail	zip_limit_size	
+Mail	zip_name	
+MailInput	batchSize	500
+MailInput	conditionreceiveddate	ignore
+MailInput	delete	N
+MailInput	endMsg	
+MailInput	fields	
+MailInput	firstmails	
+MailInput	folderfield	
+MailInput	imapfirstmails	0
+MailInput	imapfolder	
+MailInput	includesubfolders	N
+MailInput	notTermRecipientSearch	N
+MailInput	nottermreceiveddatesearch	N
+MailInput	nottermsendersearch	N
+MailInput	nottermsubjectsearch	N
+MailInput	password	Encrypted
+MailInput	protocol	POP3
+MailInput	proxyusername	
+MailInput	receiveddate1	
+MailInput	receiveddate2	
+MailInput	recipientsearch	
+MailInput	retrievemails	0
+MailInput	rowlimit	0
+MailInput	sendersearch	
+MailInput	servername	
+MailInput	sslport	
+MailInput	startMsg	
+MailInput	stopOnError	Y
+MailInput	subjectsearch	
+MailInput	useBatch	N
+MailInput	usedynamicfolder	N
+MailInput	useproxy	N
+MailInput	username	
+MailInput	usessl	N
+MailInput	valueimaplist	imaplistall
+MailValidator	ResultAsString	N
+MailValidator	defaultSMTP	
+MailValidator	defaultSMTPField	
+MailValidator	emailNotValideMsg	email address is not valid
+MailValidator	emailSender	noreply@domain.com
+MailValidator	emailValideMsg	email address is valid
+MailValidator	emailfield	
+MailValidator	errorsFieldName	Error message
+MailValidator	isdynamicDefaultSMTP	N
+MailValidator	resultfieldname	result
+MailValidator	smtpCheck	N
+MailValidator	timeout	0
+Mapping	allow_multiple_input	N
+Mapping	allow_multiple_output	N
+Mapping	directory_path	
+Mapping	filename	
+Mapping	mappings/input/mapping/description	
+Mapping	mappings/input/mapping/input_step	
+Mapping	mappings/input/mapping/main_path	Y
+Mapping	mappings/input/mapping/output_step	
+Mapping	mappings/input/mapping/rename_on_output	Y
+Mapping	mappings/output/mapping/description	
+Mapping	mappings/output/mapping/input_step	
+Mapping	mappings/output/mapping/main_path	Y
+Mapping	mappings/output/mapping/output_step	
+Mapping	mappings/output/mapping/rename_on_output	N
+Mapping	mappings/parameters/inherit_all_vars	Y
+Mapping	specification_method	filename
+Mapping	trans_name	
+Mapping	trans_object_id	
+MappingInput	fields/select_unspecified	N
+MemoryGroupBy	fields	
+MemoryGroupBy	give_back_row	N
+MemoryGroupBy	group	
+MergeJoin	join_type	INNER
+MergeJoin	keys_1	
+MergeJoin	keys_2	
+MergeJoin	step1	
+MergeJoin	step2	
+MergeRows	flag_field	flagfield
+MergeRows	keys	
+MergeRows	reference	
+MergeRows	values	
+MetaInject	directory_path	
+MetaInject	filename	
+MetaInject	mappings	
+MetaInject	no_execution	N
+MetaInject	source_output_fields	
+MetaInject	source_step	
+MetaInject	specification_method	filename
+MetaInject	stream_source_step	
+MetaInject	stream_target_step	
+MetaInject	target_file	
+MetaInject	trans_name	
+MetaInject	trans_object_id	
+MondrianInput	catalog	
+MondrianInput	connection	
+MondrianInput	role	
+MondrianInput	sql	select  {([Gender].[F], [Measures].[Unit Sales]),   ([Gender].[M], [Measures].[Store Sales]),   ([Gender].[F], [Measures].[Unit Sales])} on columns,  CrossJoin([Marital Status].Members,            [Product].Children) on rows from [Sales]
+MondrianInput	variables_active	N
+MonetDBBulkLoader	buffer_size	100000
+MonetDBBulkLoader	connection	
+MonetDBBulkLoader	encoding	UTF-8
+MonetDBBulkLoader	field_enclosure	"
+MonetDBBulkLoader	field_separator	|
+MonetDBBulkLoader	fully_quote_sql	Y
+MonetDBBulkLoader	log_file	
+MonetDBBulkLoader	null_representation	
+MonetDBBulkLoader	schema	
+MonetDBBulkLoader	table	Table name
+MonetDBBulkLoader	truncate	N
+MongoDbInput	allow_disk_use	N
+MongoDbInput	auth_database	
+MongoDbInput	auth_kerberos	N
+MongoDbInput	auth_mech	
+MongoDbInput	auth_password	Encrypted
+MongoDbInput	auth_user	
+MongoDbInput	collection	collection
+MongoDbInput	connect_timeout	
+MongoDbInput	connection_string	Encrypted
+MongoDbInput	db_name	db
+MongoDbInput	execute_for_each_row	N
+MongoDbInput	fields_name	
+MongoDbInput	hostname	localhost
+MongoDbInput	json_field_name	json
+MongoDbInput	json_query	
+MongoDbInput	output_json	Y
+MongoDbInput	port	27017
+MongoDbInput	query_is_pipeline	N
+MongoDbInput	read_preference	primary
+MongoDbInput	socket_timeout	
+MongoDbInput	use_all_replica_members	N
+MongoDbInput	use_connection_string	Y
+MongoDbInput	use_legacy_options	N
+MongoDbInput	use_ssl_socket_factory	N
+MongoDbOutput	auth_kerberos	N
+MongoDbOutput	auth_mech	
+MongoDbOutput	batch_insert_size	100
+MongoDbOutput	connect_timeout	
+MongoDbOutput	connection_string	Encrypted
+MongoDbOutput	journaled_writes	N
+MongoDbOutput	modifier_update	N
+MongoDbOutput	mongo_host	localhost
+MongoDbOutput	mongo_port	27017
+MongoDbOutput	multi	N
+MongoDbOutput	read_preference	primary
+MongoDbOutput	socket_timeout	
+MongoDbOutput	truncate	N
+MongoDbOutput	update	N
+MongoDbOutput	upsert	N
+MongoDbOutput	use_all_replica_members	N
+MongoDbOutput	use_connection_string	Y
+MongoDbOutput	use_legacy_options	N
+MongoDbOutput	use_ssl_socket_factory	N
+MongoDbOutput	w_timeout	
+MongoDbOutput	write_concern	
+MongoDbOutput	write_retries	5
+MongoDbOutput	write_retry_delay	10
+MultiwayMergeJoin	join_type	INNER
+MultiwayMergeJoin	keys	
+MultiwayMergeJoin	number_input	0
+MySQLBulkLoader	bulk_size	
+MySQLBulkLoader	connection	
+MySQLBulkLoader	delimiter	
+MySQLBulkLoader	enclosure	"
+MySQLBulkLoader	encoding	
+MySQLBulkLoader	escape_char	\
+MySQLBulkLoader	fifo_file_name	/tmp/fifo
+MySQLBulkLoader	ignore	N
+MySQLBulkLoader	local	Y
+MySQLBulkLoader	replace	N
+MySQLBulkLoader	schema	
+MySQLBulkLoader	table	target load table
+Normaliser	fields	
+Normaliser	typefield	typefield
+NullIf	fields	
+NumberRange	fallBackValue	unknown
+NumberRange	inputField	
+NumberRange	outputField	range
+OlapInput	catalog	SampleData
+OlapInput	mdx	SELECT NON EMPTY Hierarchize(Union(Crossjoin({[Measures].[Actual]}, Union(Crossjoin({[Region].[All Regions]},   {[Department].[All Departments]}), Crossjoin({[Region].[All Regions]}, [Department].[All Departments].Children))), Crossjoin({[Measures].[Actual]},   Union(Crossjoin([Region].[All Regions].Children, {[Department].[All Departments]}),  Crossjoin([Region].[All Regions].Children, [Department].[All Departments].Children))))) ON COLUMNS,   NON EMPTY Hierarchize(Union({[Positions].[All Positions]}, [Positions].[All Positions].Children)) ON ROWS   from [Quadrant Analysis]
+OlapInput	password	Encrypted 2be98afc86aa7f2e4bb18bd63c99dbdde
+OlapInput	url	http://localhost:8080/pentaho/Xmla
+OlapInput	username	joe
+OlapInput	variables_active	N
+OldTextFileInput	accept_field	
+OldTextFileInput	accept_filenames	N
+OldTextFileInput	accept_stepname	
+OldTextFileInput	add_to_result_filenames	Y
+OldTextFileInput	bad_line_files_destination_directory	
+OldTextFileInput	bad_line_files_extension	warning
+OldTextFileInput	date_format_lenient	Y
+OldTextFileInput	date_format_locale	en_US
+OldTextFileInput	enclosure	"
+OldTextFileInput	enclosure_breaks	N
+OldTextFileInput	encoding	
+OldTextFileInput	error_count_field	
+OldTextFileInput	error_fields_field	
+OldTextFileInput	error_ignored	N
+OldTextFileInput	error_line_files_destination_directory	
+OldTextFileInput	error_line_files_extension	error
+OldTextFileInput	error_line_skipped	N
+OldTextFileInput	error_text_field	
+OldTextFileInput	escapechar	
+OldTextFileInput	extensionFieldName	
+OldTextFileInput	fields	
+OldTextFileInput	file/compression	None
+OldTextFileInput	file/type	CSV
+OldTextFileInput	file_error_field	
+OldTextFileInput	file_error_message_field	
+OldTextFileInput	filters	
+OldTextFileInput	footer	N
+OldTextFileInput	format	DOS
+OldTextFileInput	header	Y
+OldTextFileInput	hiddenFieldName	
+OldTextFileInput	include	N
+OldTextFileInput	include_field	
+OldTextFileInput	lastModificationTimeFieldName	
+OldTextFileInput	layout_paged	N
+OldTextFileInput	limit	0
+OldTextFileInput	line_number_files_destination_directory	
+OldTextFileInput	line_number_files_extension	line
+OldTextFileInput	line_wrapped	N
+OldTextFileInput	noempty	Y
+OldTextFileInput	nr_footerlines	1
+OldTextFileInput	nr_headerlines	1
+OldTextFileInput	nr_lines_doc_header	0
+OldTextFileInput	nr_lines_per_page	80
+OldTextFileInput	nr_wraps	1
+OldTextFileInput	passing_through_fields	N
+OldTextFileInput	pathFieldName	
+OldTextFileInput	rootUriNameFieldName	
+OldTextFileInput	rownum	N
+OldTextFileInput	rownumByFile	N
+OldTextFileInput	rownum_field	
+OldTextFileInput	separator	;
+OldTextFileInput	shortFileFieldName	
+OldTextFileInput	sizeFieldName	
+OldTextFileInput	skip_bad_files	N
+OldTextFileInput	uriNameFieldName	
+OraBulkLoader	alt_rec_term	
+OraBulkLoader	bad_file	
+OraBulkLoader	bind_size	0
+OraBulkLoader	character_set	
+OraBulkLoader	commit	100000
+OraBulkLoader	connection	
+OraBulkLoader	control_file	control${Internal.Step.CopyNr}.cfg
+OraBulkLoader	data_file	load${Internal.Step.CopyNr}.dat
+OraBulkLoader	dbname_override	
+OraBulkLoader	direct_path	N
+OraBulkLoader	discard_file	
+OraBulkLoader	encoding	
+OraBulkLoader	erase_files	Y
+OraBulkLoader	errors	50
+OraBulkLoader	fail_on_error	N
+OraBulkLoader	fail_on_warning	N
+OraBulkLoader	load_action	APPEND
+OraBulkLoader	load_method	AUTO_END
+OraBulkLoader	log_file	
+OraBulkLoader	parallel	N
+OraBulkLoader	read_size	0
+OraBulkLoader	schema	
+OraBulkLoader	sqlldr	sqlldr
+OraBulkLoader	table	target load table
+PGBulkLoader	connection	
+PGBulkLoader	dbname_override	
+PGBulkLoader	delimiter	;
+PGBulkLoader	enclosure	"
+PGBulkLoader	load_action	
+PGBulkLoader	schema	
+PGBulkLoader	stop_on_error	N
+PGBulkLoader	table	target tablename
+PGPDecryptStream	gpglocation	
+PGPDecryptStream	passhrase	Encrypted
+PGPDecryptStream	passphraseFieldName	
+PGPDecryptStream	passphraseFromField	N
+PGPDecryptStream	resultfieldname	result
+PGPDecryptStream	streamfield	
+PGPEncryptStream	gpglocation	
+PGPEncryptStream	keyname	
+PGPEncryptStream	keynameFieldName	
+PGPEncryptStream	keynameInField	N
+PGPEncryptStream	resultfieldname	result
+PGPEncryptStream	streamfield	
+ParallelGzipCsvInput	add_filename_result	N
+ParallelGzipCsvInput	buffer_size	50000
+ParallelGzipCsvInput	enclosure	"
+ParallelGzipCsvInput	encoding	
+ParallelGzipCsvInput	fields	
+ParallelGzipCsvInput	filename	
+ParallelGzipCsvInput	filename_field	
+ParallelGzipCsvInput	header	Y
+ParallelGzipCsvInput	include_filename	N
+ParallelGzipCsvInput	lazy_conversion	Y
+ParallelGzipCsvInput	parallel	N
+ParallelGzipCsvInput	rownum_field	
+ParallelGzipCsvInput	separator	,
+PentahoReportingOutput	create_parent_folder	N
+PentahoReportingOutput	input_file	
+PentahoReportingOutput	input_file_field	
+PentahoReportingOutput	output_file	
+PentahoReportingOutput	output_file_field	
+PentahoReportingOutput	parameters	
+PentahoReportingOutput	processor_type	PDF
+PentahoReportingOutput	use_values_from_fields	Y
+PrioritizeStreams	steps	
+ProcessFiles	addresultfilenames	N
+ProcessFiles	createparentfolder	N
+ProcessFiles	operation_type	copy
+ProcessFiles	overwritetargetfile	N
+ProcessFiles	simulate	Y
+ProcessFiles	sourcefilenamefield	
+ProcessFiles	targetfilenamefield	
+PropertyInput	encoding	UTF-8
+PropertyInput	extensionFieldName	
+PropertyInput	fields	
+PropertyInput	file	
+PropertyInput	file_type	property
+PropertyInput	filefield	N
+PropertyInput	filename_Field	
+PropertyInput	hiddenFieldName	
+PropertyInput	include	N
+PropertyInput	include_field	
+PropertyInput	ini_section	N
+PropertyInput	ini_section_field	
+PropertyInput	isaddresult	Y
+PropertyInput	lastModificationTimeFieldName	
+PropertyInput	limit	0
+PropertyInput	pathFieldName	
+PropertyInput	resetrownumber	N
+PropertyInput	resolvevaluevariable	N
+PropertyInput	rootUriNameFieldName	
+PropertyInput	rownum	N
+PropertyInput	rownum_field	
+PropertyInput	section	
+PropertyInput	shortFileFieldName	
+PropertyInput	sizeFieldName	
+PropertyInput	uriNameFieldName	
+PropertyOutput	comment	
+PropertyOutput	file/add_date	N
+PropertyOutput	file/add_time	N
+PropertyOutput	file/addtoresult	N
+PropertyOutput	file/append	N
+PropertyOutput	file/create_parent_folder	N
+PropertyOutput	file/extention	
+PropertyOutput	file/haspartno	N
+PropertyOutput	file/name	
+PropertyOutput	file/split	N
+PropertyOutput	fileNameField	
+PropertyOutput	fileNameInField	N
+PropertyOutput	keyfield	
+PropertyOutput	valuefield	
+RandomCCNumberGenerator	cardLengthFieldName	Card length
+RandomCCNumberGenerator	cardNumberFieldName	Card number
+RandomCCNumberGenerator	cardTypeFieldName	Card type
+RandomCCNumberGenerator	fields	
+RandomValue	fields	
+RecordsFromStream	fields	
+RegexEval	allowcapturegroups	N
+RegexEval	canoneq	N
+RegexEval	caseinsensitive	N
+RegexEval	comment	N
+RegexEval	dotall	N
+RegexEval	fields	
+RegexEval	matcher	
+RegexEval	multiline	N
+RegexEval	replacefields	Y
+RegexEval	resultfieldname	result
+RegexEval	script	
+RegexEval	unicode	N
+RegexEval	unix	N
+RegexEval	usevar	N
+ReplaceString	fields	
+ReservoirSampling	reservoir_sampling/sample_size	100
+ReservoirSampling	reservoir_sampling/seed	1
+Rest	applicationType	TEXT PLAIN
+Rest	bodyField	
+Rest	dynamicMethod	N
+Rest	headers	
+Rest	httpLogin	
+Rest	httpPassword	Encrypted
+Rest	matrixParameters	
+Rest	method	GET
+Rest	methodFieldName	
+Rest	parameters	
+Rest	preemptive	N
+Rest	proxyHost	
+Rest	proxyPort	
+Rest	result/code	
+Rest	result/name	result
+Rest	result/response_header	
+Rest	result/response_time	
+Rest	trustStoreFile	
+Rest	trustStorePassword	Encrypted
+Rest	url	
+Rest	urlField	
+Rest	urlInField	N
+RowGenerator	fields	
+RowGenerator	interval_in_ms	5000
+RowGenerator	last_time_field	FiveSecondsAgo
+RowGenerator	limit	10
+RowGenerator	never_ending	N
+RowGenerator	row_time_field	now
+RowsFromResult	fields	
+RssInput	fields	
+RssInput	include_url	N
+RssInput	limit	0
+RssInput	read_from	
+RssInput	rownum	N
+RssInput	rownum_field	
+RssInput	url_Field	
+RssInput	url_field_name	
+RssInput	url_in_field	N
+RssInput	urls	
+RssOutput	addgeorss	N
+RssOutput	addimage	N
+RssOutput	channel_author	
+RssOutput	channel_copyright	
+RssOutput	channel_description	
+RssOutput	channel_image_description	
+RssOutput	channel_image_link	
+RssOutput	channel_image_title	
+RssOutput	channel_image_url	
+RssOutput	channel_language	
+RssOutput	channel_link	
+RssOutput	channel_pubdate	
+RssOutput	channel_title	
+RssOutput	customrss	N
+RssOutput	displayitem	Y
+RssOutput	encoding	iso-8859-1
+RssOutput	fields	
+RssOutput	file/add_date	N
+RssOutput	file/add_time	N
+RssOutput	file/addtoresult	N
+RssOutput	file/create_parent_folder	N
+RssOutput	file/extention	
+RssOutput	file/filename_field	
+RssOutput	file/haspartno	N
+RssOutput	file/is_filename_in_field	N
+RssOutput	file/name	
+RssOutput	file/split	N
+RssOutput	geopointlat	
+RssOutput	geopointlong	
+RssOutput	item_author	
+RssOutput	item_description	
+RssOutput	item_link	
+RssOutput	item_pubdate	
+RssOutput	item_title	
+RssOutput	namespaces	
+RssOutput	usegeorssgml	N
+RssOutput	version	rss_2.0
+RuleAccumulator	fields	
+RuleAccumulator	rule-definition	
+RuleAccumulator	rule-file	
+RuleExecutor	fields	
+RuleExecutor	rule-definition	
+RuleExecutor	rule-file	
+S3CSVINPUT	aws_access_key	Encrypted
+S3CSVINPUT	aws_secret_key	Encrypted
+S3CSVINPUT	bucket	
+S3CSVINPUT	enclosure	"
+S3CSVINPUT	fields	
+S3CSVINPUT	filename	
+S3CSVINPUT	filename_field	
+S3CSVINPUT	header	Y
+S3CSVINPUT	include_filename	N
+S3CSVINPUT	lazy_conversion	Y
+S3CSVINPUT	max_line_size	5000
+S3CSVINPUT	parallel	N
+S3CSVINPUT	rownum_field	
+S3CSVINPUT	separator	,
+S3FileOutputPlugin	access_key	Encrypted
+S3FileOutputPlugin	compression	None
+S3FileOutputPlugin	create_parent_folder	Y
+S3FileOutputPlugin	enclosure	"
+S3FileOutputPlugin	enclosure_fix_disabled	N
+S3FileOutputPlugin	enclosure_forced	N
+S3FileOutputPlugin	encoding	
+S3FileOutputPlugin	endedLine	
+S3FileOutputPlugin	fields	
+S3FileOutputPlugin	file/SpecifyFormat	N
+S3FileOutputPlugin	file/add_date	N
+S3FileOutputPlugin	file/add_time	N
+S3FileOutputPlugin	file/add_to_result_filenames	Y
+S3FileOutputPlugin	file/append	N
+S3FileOutputPlugin	file/date_time_format	
+S3FileOutputPlugin	file/do_not_open_new_file_init	N
+S3FileOutputPlugin	file/extention	txt
+S3FileOutputPlugin	file/fast_dump	N
+S3FileOutputPlugin	file/haspartno	N
+S3FileOutputPlugin	file/name	s3n://
+S3FileOutputPlugin	file/pad	N
+S3FileOutputPlugin	file/servlet_output	N
+S3FileOutputPlugin	file/split	N
+S3FileOutputPlugin	file/splitevery	
+S3FileOutputPlugin	fileNameField	
+S3FileOutputPlugin	fileNameInField	N
+S3FileOutputPlugin	footer	N
+S3FileOutputPlugin	format	DOS
+S3FileOutputPlugin	header	Y
+S3FileOutputPlugin	secret_key	Encrypted
+S3FileOutputPlugin	separator	;
+SAPINPUT	connection	
+SAPINPUT	fields	
+SAPINPUT	function	
+SAPINPUT	parameters	
+SASInput	accept_field	
+SFTPPut	addFilenameResut	N
+SFTPPut	aftersftpput	nothing
+SFTPPut	compression	none
+SFTPPut	createRemoteFolder	N
+SFTPPut	createdestinationfolder	N
+SFTPPut	destinationfolderFieldName	
+SFTPPut	inputIsStream	N
+SFTPPut	keyfilename	
+SFTPPut	keyfilepass	Encrypted
+SFTPPut	password	Encrypted
+SFTPPut	proxyHost	
+SFTPPut	proxyPassword	Encrypted
+SFTPPut	proxyPort	
+SFTPPut	proxyType	
+SFTPPut	proxyUsername	
+SFTPPut	remoteDirectoryFieldName	
+SFTPPut	remoteFilenameFieldName	
+SFTPPut	servername	
+SFTPPut	serverport	22
+SFTPPut	sourceFileFieldName	
+SFTPPut	usekeyfilename	N
+SFTPPut	username	
+SQLFileOutput	addtoresult	N
+SQLFileOutput	connection	
+SQLFileOutput	create	N
+SQLFileOutput	dateformat	
+SQLFileOutput	encoding	
+SQLFileOutput	file/DoNotOpenNewFileInit	N
+SQLFileOutput	file/add_date	N
+SQLFileOutput	file/add_time	N
+SQLFileOutput	file/append	N
+SQLFileOutput	file/create_parent_folder	N
+SQLFileOutput	file/extention	
+SQLFileOutput	file/haspartno	N
+SQLFileOutput	file/name	
+SQLFileOutput	file/split	N
+SQLFileOutput	file/splitevery	0
+SQLFileOutput	schema	
+SQLFileOutput	startnewline	N
+SQLFileOutput	table	
+SQLFileOutput	truncate	N
+SSH	command	
+SSH	commandfieldname	
+SSH	dynamicCommandField	N
+SSH	keyFileName	
+SSH	passPhrase	Encrypted
+SSH	password	Encrypted
+SSH	port	22
+SSH	proxyHost	
+SSH	proxyPassword	Encrypted
+SSH	proxyPort	
+SSH	proxyUsername	
+SSH	servername	
+SSH	stdErrFieldName	stdErr
+SSH	stdOutFieldName	stdOut
+SSH	timeOut	0
+SSH	usePrivateKey	Y
+SSH	userName	
+SSTableOutput	buffer_size_mb	16
+SSTableOutput	output_directory	/var/folders/lm/yd7_1d894gx44gqx2181fhgr0000gn/T/
+SSTableOutput	use_cql3	Y
+SalesforceDelete	DeleteField	
+SalesforceDelete	batchSize	10
+SalesforceDelete	module	Account
+SalesforceDelete	password	Encrypted
+SalesforceDelete	rollbackAllChangesOnError	N
+SalesforceDelete	targeturl	https://login.salesforce.com/services/Soap/u/47.0
+SalesforceDelete	timeout	60000
+SalesforceDelete	useCompression	N
+SalesforceDelete	username	
+SalesforceInput	condition	
+SalesforceInput	deletion_date_field	
+SalesforceInput	fields	
+SalesforceInput	include_Timestamp	N
+SalesforceInput	include_deletion_date	N
+SalesforceInput	include_module	N
+SalesforceInput	include_rownum	N
+SalesforceInput	include_sql	N
+SalesforceInput	include_targeturl	N
+SalesforceInput	limit	0
+SalesforceInput	module	Account
+SalesforceInput	module_field	
+SalesforceInput	password	Encrypted
+SalesforceInput	query	
+SalesforceInput	queryAll	N
+SalesforceInput	read_from	
+SalesforceInput	read_to	
+SalesforceInput	records_filter	all
+SalesforceInput	rownum_field	
+SalesforceInput	specifyQuery	N
+SalesforceInput	sql_field	
+SalesforceInput	targeturl	https://login.salesforce.com/services/Soap/u/47.0
+SalesforceInput	targeturl_field	
+SalesforceInput	timeout	60000
+SalesforceInput	timestamp_field	
+SalesforceInput	useCompression	N
+SalesforceInput	username	
+SalesforceInsert	batchSize	10
+SalesforceInsert	fields	
+SalesforceInsert	module	Account
+SalesforceInsert	password	Encrypted
+SalesforceInsert	rollbackAllChangesOnError	N
+SalesforceInsert	salesforceIDFieldName	Id
+SalesforceInsert	targeturl	https://login.salesforce.com/services/Soap/u/47.0
+SalesforceInsert	timeout	60000
+SalesforceInsert	useCompression	N
+SalesforceInsert	username	
+SalesforceUpdate	batchSize	10
+SalesforceUpdate	fields	
+SalesforceUpdate	module	Account
+SalesforceUpdate	password	Encrypted
+SalesforceUpdate	rollbackAllChangesOnError	N
+SalesforceUpdate	targeturl	https://login.salesforce.com/services/Soap/u/47.0
+SalesforceUpdate	timeout	60000
+SalesforceUpdate	useCompression	N
+SalesforceUpdate	username	
+SalesforceUpsert	batchSize	10
+SalesforceUpsert	fields	
+SalesforceUpsert	module	Account
+SalesforceUpsert	password	Encrypted
+SalesforceUpsert	rollbackAllChangesOnError	N
+SalesforceUpsert	salesforceIDFieldName	Id
+SalesforceUpsert	targeturl	https://login.salesforce.com/services/Soap/u/47.0
+SalesforceUpsert	timeout	60000
+SalesforceUpsert	upsertfield	Id
+SalesforceUpsert	useCompression	N
+SalesforceUpsert	username	
+SampleRows	linenumfield	
+SampleRows	linesrange	1
+ScriptValueMod	compatible	N
+ScriptValueMod	fields	
+ScriptValueMod	jsScripts/jsScript/jsScript_name	Script 1
+ScriptValueMod	jsScripts/jsScript/jsScript_script	//Script here
+ScriptValueMod	jsScripts/jsScript/jsScript_type	0
+ScriptValueMod	optimizationLevel	9
+SecretKeyGenerator	fields	
+SecretKeyGenerator	outputKeyInBinary	N
+SecretKeyGenerator	secretKeyFieldName	Secret key
+SecretKeyGenerator	secretKeyLengthFieldName	Secret key length
+SelectValues	fields/select_unspecified	N
+Sequence	connection	
+Sequence	counter_name	
+Sequence	increment_by	1
+Sequence	max_value	999999999
+Sequence	schema	
+Sequence	seqname	SEQ_
+Sequence	start_at	1
+Sequence	use_counter	Y
+Sequence	use_database	N
+Sequence	valuename	valuename
+SetSessionVariableStep	fields	
+SetSessionVariableStep	use_formatting	Y
+SetValueConstant	fields	
+SetValueConstant	usevar	N
+SetValueField	fields	
+SetVariable	fields	
+SetVariable	use_formatting	Y
+ShapeFileReader	dbffilename	
+ShapeFileReader	encoding	
+ShapeFileReader	shapefilename	
+SimpleMapping	directory_path	
+SimpleMapping	filename	
+SimpleMapping	mappings/input/mapping/description	
+SimpleMapping	mappings/input/mapping/input_step	
+SimpleMapping	mappings/input/mapping/main_path	Y
+SimpleMapping	mappings/input/mapping/output_step	
+SimpleMapping	mappings/input/mapping/rename_on_output	Y
+SimpleMapping	mappings/output/mapping/description	
+SimpleMapping	mappings/output/mapping/input_step	
+SimpleMapping	mappings/output/mapping/main_path	Y
+SimpleMapping	mappings/output/mapping/output_step	
+SimpleMapping	mappings/output/mapping/rename_on_output	N
+SimpleMapping	mappings/parameters/inherit_all_vars	Y
+SimpleMapping	specification_method	filename
+SimpleMapping	trans_name	
+SimpleMapping	trans_object_id	
+SingleThreader	batch_size	100
+SingleThreader	batch_time	
+SingleThreader	directory_path	
+SingleThreader	filename	
+SingleThreader	inject_step	
+SingleThreader	parameters/pass_all_parameters	Y
+SingleThreader	retrieve_step	
+SingleThreader	specification_method	filename
+SingleThreader	trans_name	
+SingleThreader	trans_object_id	
+SocketReader	buffer_size	3000
+SocketReader	compressed	Y
+SocketReader	hostname	
+SocketReader	port	
+SocketWriter	buffer_size	2000
+SocketWriter	compressed	Y
+SocketWriter	flush_interval	5000
+SocketWriter	port	
+SortRows	compress	N
+SortRows	compress_variable	
+SortRows	directory	%%java.io.tmpdir%%
+SortRows	fields	
+SortRows	free_memory	
+SortRows	prefix	out
+SortRows	sort_size	1000000
+SortRows	unique_rows	N
+SortedMerge	fields	
+SplitFieldToRows3	delimiter	;
+SplitFieldToRows3	delimiter_is_regex	N
+SplitFieldToRows3	newfield	
+SplitFieldToRows3	resetrownumber	Y
+SplitFieldToRows3	rownum	N
+SplitFieldToRows3	rownum_field	
+SplitFieldToRows3	splitfield	
+StepMetastructure	outputRowcount	N
+StepMetastructure	rowcountField	
+StepsMetrics	stepidfield	Step id
+StepsMetrics	steplineserrorsfield	Lines rejected
+StepsMetrics	steplinesinputfield	Lines input
+StepsMetrics	steplinesoutputfield	Lines output
+StepsMetrics	steplinesreadfield	Lines read
+StepsMetrics	steplinesupdatedfield	Lines updated
+StepsMetrics	steplineswrittentfield	Lines written
+StepsMetrics	stepnamefield	Step name
+StepsMetrics	steps	
+StepsMetrics	stepsecondsfield	Duration
+StreamLookup	from	
+StreamLookup	input_sorted	N
+StreamLookup	integer_pair	N
+StreamLookup	lookup	
+StreamLookup	preserve_memory	Y
+StreamLookup	sorted_list	N
+StringCut	fields	
+StringOperations	fields	
+SwitchCase	case_value_decimal	
+SwitchCase	case_value_format	
+SwitchCase	case_value_group	
+SwitchCase	case_value_type	None
+SwitchCase	cases	
+SwitchCase	default_target_step	
+SwitchCase	fieldname	
+SwitchCase	use_contains	N
+SymmetricCryptoTrans	algorithm	DES
+SymmetricCryptoTrans	messageField	
+SymmetricCryptoTrans	operation_type	encrypt
+SymmetricCryptoTrans	outputResultAsBinary	N
+SymmetricCryptoTrans	readKeyAsBinary	N
+SymmetricCryptoTrans	resultfieldname	result
+SymmetricCryptoTrans	schema	DES
+SymmetricCryptoTrans	secretKey	Encrypted
+SymmetricCryptoTrans	secretKeyField	
+SymmetricCryptoTrans	secretKeyInField	N
+SynchronizeAfterMerge	commit	100
+SynchronizeAfterMerge	connection	
+SynchronizeAfterMerge	lookup/schema	
+SynchronizeAfterMerge	lookup/table	lookup table
+SynchronizeAfterMerge	operation_order_field	
+SynchronizeAfterMerge	order_delete	
+SynchronizeAfterMerge	order_insert	
+SynchronizeAfterMerge	order_update	
+SynchronizeAfterMerge	perform_lookup	N
+SynchronizeAfterMerge	tablename_field	
+SynchronizeAfterMerge	tablename_in_field	N
+SynchronizeAfterMerge	use_batch	N
+SyslogMessage	addHostName	Y
+SyslogMessage	addTimestamp	Y
+SyslogMessage	datePattern	MMM dd HH:mm:ss
+SyslogMessage	facility	KERNEL
+SyslogMessage	messagefieldname	
+SyslogMessage	port	514
+SyslogMessage	priority	EMERGENCY
+SyslogMessage	servername	
+SystemInfo	fields	
+TableCompare	compare_connection	
+TableCompare	compare_schema_field	
+TableCompare	compare_table_field	
+TableCompare	exclude_fields_field	
+TableCompare	key_description_field	
+TableCompare	key_fields_field	
+TableCompare	nr_errors_field	nrErrors
+TableCompare	nr_errors_inner_join_field	nrErrorsInnerJoin
+TableCompare	nr_errors_left_join_field	nrErrorsLeftJoin
+TableCompare	nr_errors_right_join_field	nrErrorsRightJoin
+TableCompare	nr_records_compare_field	nrRecordsCompareTable
+TableCompare	nr_records_reference_field	nrRecordsReferenceTable
+TableCompare	reference_connection	
+TableCompare	reference_schema_field	
+TableCompare	reference_table_field	
+TableCompare	value_compare_field	
+TableCompare	value_reference_field	
+TableExists	connection	
+TableExists	resultfieldname	result
+TableExists	schemaname	
+TableExists	tablenamefield	
+TableInput	cached_row_meta_active	N
+TableInput	connection	
+TableInput	execute_each_row	N
+TableInput	lazy_conversion_active	N
+TableInput	limit	0
+TableInput	lookup	
+TableInput	sql	SELECT <values> FROM <table name> WHERE <conditions>
+TableInput	variables_active	N
+TableOutput	commit	1000
+TableOutput	connection	
+TableOutput	fields	
+TableOutput	ignore_errors	N
+TableOutput	partitioning_daily	N
+TableOutput	partitioning_enabled	N
+TableOutput	partitioning_field	
+TableOutput	partitioning_monthly	Y
+TableOutput	return_field	
+TableOutput	return_keys	N
+TableOutput	schema	
+TableOutput	specify_fields	N
+TableOutput	table	
+TableOutput	tablename_field	
+TableOutput	tablename_in_field	N
+TableOutput	tablename_in_table	Y
+TableOutput	truncate	N
+TableOutput	use_batch	Y
+TeraDataBulkLoader	accessLogFile	
+TeraDataBulkLoader	actionType	0
+TeraDataBulkLoader	connection	
+TeraDataBulkLoader	copLibPath	
+TeraDataBulkLoader	dropErrorTable	N
+TeraDataBulkLoader	dropErrorTable2	N
+TeraDataBulkLoader	dropLogTable	N
+TeraDataBulkLoader	dropWorkTable	N
+TeraDataBulkLoader	errorTable	
+TeraDataBulkLoader	errorTable2	
+TeraDataBulkLoader	existingScriptFile	
+TeraDataBulkLoader	existingVariableFile	
+TeraDataBulkLoader	fifoFileName	
+TeraDataBulkLoader	generateScript	Y
+TeraDataBulkLoader	ignoreDupUpdate	N
+TeraDataBulkLoader	ignoreMissingUpdate	N
+TeraDataBulkLoader	insertMissingUpdate	N
+TeraDataBulkLoader	installPath	/opt/teradata/client/14.00
+TeraDataBulkLoader	jobName	
+TeraDataBulkLoader	libPath	
+TeraDataBulkLoader	logTable	
+TeraDataBulkLoader	lookup	
+TeraDataBulkLoader	randomizeFifoFilename	N
+TeraDataBulkLoader	schema	
+TeraDataBulkLoader	scriptFileName	
+TeraDataBulkLoader	substituteScriptFile	N
+TeraDataBulkLoader	substituteVariableFile	N
+TeraDataBulkLoader	table	
+TeraDataBulkLoader	tbuildLibPath	
+TeraDataBulkLoader	tbuildPath	
+TeraDataBulkLoader	tdicuLibPath	
+TeraDataBulkLoader	twbRoot	
+TeraDataBulkLoader	updateLogFile	
+TeraDataBulkLoader	workTable	
+TeraFast	connection	
+TeraFast	controlfile_path	
+TeraFast	datafile_path	${Internal.Step.CopyNr}.dat
+TeraFast	error_limit	25
+TeraFast	fastload_path	/usr/bin/fastload
+TeraFast	logfile_path	
+TeraFast	sessions	2
+TeraFast	target_table	${TARGET_TABLE}_${RUN_ID}
+TeraFast	truncate_table	Y
+TeraFast	use_control_file	Y
+TeraFast	variable_substitution	Y
+TextFileInput	accept_field	
+TextFileInput	accept_filenames	N
+TextFileInput	accept_stepname	
+TextFileInput	add_to_result_filenames	Y
+TextFileInput	bad_line_files_destination_directory	
+TextFileInput	bad_line_files_extension	warning
+TextFileInput	date_format_lenient	Y
+TextFileInput	date_format_locale	en_US
+TextFileInput	enclosure	"
+TextFileInput	enclosure_breaks	N
+TextFileInput	encoding	
+TextFileInput	error_count_field	
+TextFileInput	error_fields_field	
+TextFileInput	error_ignored	N
+TextFileInput	error_line_files_destination_directory	
+TextFileInput	error_line_files_extension	error
+TextFileInput	error_line_skipped	N
+TextFileInput	error_text_field	
+TextFileInput	escapechar	
+TextFileInput	extensionFieldName	
+TextFileInput	fields	
+TextFileInput	file/compression	None
+TextFileInput	file/type	CSV
+TextFileInput	file_error_field	
+TextFileInput	file_error_message_field	
+TextFileInput	filters	
+TextFileInput	footer	N
+TextFileInput	format	DOS
+TextFileInput	header	Y
+TextFileInput	hiddenFieldName	
+TextFileInput	include	N
+TextFileInput	include_field	
+TextFileInput	lastModificationTimeFieldName	
+TextFileInput	layout_paged	N
+TextFileInput	length	
+TextFileInput	limit	0
+TextFileInput	line_number_files_destination_directory	
+TextFileInput	line_number_files_extension	line
+TextFileInput	line_wrapped	N
+TextFileInput	noempty	Y
+TextFileInput	nr_footerlines	1
+TextFileInput	nr_headerlines	1
+TextFileInput	nr_lines_doc_header	0
+TextFileInput	nr_lines_per_page	80
+TextFileInput	nr_wraps	1
+TextFileInput	passing_through_fields	N
+TextFileInput	pathFieldName	
+TextFileInput	rootUriNameFieldName	
+TextFileInput	rownum	N
+TextFileInput	rownumByFile	N
+TextFileInput	rownum_field	
+TextFileInput	separator	;
+TextFileInput	shortFileFieldName	
+TextFileInput	sizeFieldName	
+TextFileInput	skip_bad_files	N
+TextFileInput	uriNameFieldName	
+TextFileOutput	compression	None
+TextFileOutput	create_parent_folder	Y
+TextFileOutput	enclosure	"
+TextFileOutput	enclosure_fix_disabled	N
+TextFileOutput	enclosure_forced	N
+TextFileOutput	encoding	
+TextFileOutput	endedLine	
+TextFileOutput	fields	
+TextFileOutput	file/SpecifyFormat	N
+TextFileOutput	file/add_date	N
+TextFileOutput	file/add_time	N
+TextFileOutput	file/add_to_result_filenames	Y
+TextFileOutput	file/append	N
+TextFileOutput	file/date_time_format	
+TextFileOutput	file/do_not_open_new_file_init	N
+TextFileOutput	file/extention	txt
+TextFileOutput	file/fast_dump	N
+TextFileOutput	file/haspartno	N
+TextFileOutput	file/name	file
+TextFileOutput	file/pad	N
+TextFileOutput	file/servlet_output	N
+TextFileOutput	file/split	N
+TextFileOutput	file/splitevery	
+TextFileOutput	fileNameField	
+TextFileOutput	fileNameInField	N
+TextFileOutput	footer	N
+TextFileOutput	format	DOS
+TextFileOutput	header	Y
+TextFileOutput	separator	;
+TextFileOutputLegacy	compression	None
+TextFileOutputLegacy	create_parent_folder	Y
+TextFileOutputLegacy	enclosure	"
+TextFileOutputLegacy	enclosure_fix_disabled	N
+TextFileOutputLegacy	enclosure_forced	N
+TextFileOutputLegacy	encoding	
+TextFileOutputLegacy	endedLine	
+TextFileOutputLegacy	fields	
+TextFileOutputLegacy	file/SpecifyFormat	N
+TextFileOutputLegacy	file/add_date	N
+TextFileOutputLegacy	file/add_time	N
+TextFileOutputLegacy	file/add_to_result_filenames	Y
+TextFileOutputLegacy	file/append	N
+TextFileOutputLegacy	file/date_time_format	
+TextFileOutputLegacy	file/do_not_open_new_file_init	N
+TextFileOutputLegacy	file/extention	txt
+TextFileOutputLegacy	file/fast_dump	N
+TextFileOutputLegacy	file/haspartno	N
+TextFileOutputLegacy	file/is_command	N
+TextFileOutputLegacy	file/name	file
+TextFileOutputLegacy	file/pad	N
+TextFileOutputLegacy	file/servlet_output	N
+TextFileOutputLegacy	file/split	N
+TextFileOutputLegacy	file/splitevery	
+TextFileOutputLegacy	fileNameField	
+TextFileOutputLegacy	fileNameInField	N
+TextFileOutputLegacy	footer	N
+TextFileOutputLegacy	format	DOS
+TextFileOutputLegacy	header	Y
+TextFileOutputLegacy	separator	;
+TransExecutor	directory_path	
+TransExecutor	execution_errors_field	ExecutionNrErrors
+TransExecutor	execution_exit_status_field	ExecutionExitStatus
+TransExecutor	execution_files_retrieved_field	ExecutionFilesRetrieved
+TransExecutor	execution_lines_deleted_field	ExecutionLinesDeleted
+TransExecutor	execution_lines_input_field	ExecutionLinesInput
+TransExecutor	execution_lines_output_field	ExecutionLinesOutput
+TransExecutor	execution_lines_read_field	ExecutionLinesRead
+TransExecutor	execution_lines_rejected_field	ExecutionLinesRejected
+TransExecutor	execution_lines_updated_field	ExecutionLinesUpdated
+TransExecutor	execution_lines_written_field	ExecutionLinesWritten
+TransExecutor	execution_log_channelid_field	ExecutionLogChannelId
+TransExecutor	execution_log_text_field	ExecutionLogText
+TransExecutor	execution_result_field	ExecutionResult
+TransExecutor	execution_result_target_step	
+TransExecutor	execution_time_field	ExecutionTime
+TransExecutor	executors_output_step	
+TransExecutor	filename	
+TransExecutor	group_field	
+TransExecutor	group_size	1
+TransExecutor	group_time	
+TransExecutor	parameters/inherit_all_vars	Y
+TransExecutor	result_files_file_name_field	FileName
+TransExecutor	result_files_target_step	
+TransExecutor	result_rows_target_step	
+TransExecutor	specification_method	filename
+TransExecutor	trans_name	
+TransExecutor	trans_object_id	
+TypeExitEdi2XmlStep	inputfield	
+TypeExitEdi2XmlStep	outputfield	edi_xml
+TypeExitExcelWriterStep	add_to_result_filenames	Y
+TypeExitExcelWriterStep	appendEmpty	0
+TypeExitExcelWriterStep	appendLines	N
+TypeExitExcelWriterStep	appendOffset	0
+TypeExitExcelWriterStep	appendOmitHeader	N
+TypeExitExcelWriterStep	fields	
+TypeExitExcelWriterStep	file/SpecifyFormat	N
+TypeExitExcelWriterStep	file/add_date	N
+TypeExitExcelWriterStep	file/add_time	N
+TypeExitExcelWriterStep	file/autosizecolums	N
+TypeExitExcelWriterStep	file/date_time_format	
+TypeExitExcelWriterStep	file/do_not_open_newfile_init	N
+TypeExitExcelWriterStep	file/extention	xls
+TypeExitExcelWriterStep	file/if_file_exists	new
+TypeExitExcelWriterStep	file/if_sheet_exists	new
+TypeExitExcelWriterStep	file/name	file
+TypeExitExcelWriterStep	file/password	Encrypted
+TypeExitExcelWriterStep	file/protect_sheet	N
+TypeExitExcelWriterStep	file/protected_by	
+TypeExitExcelWriterStep	file/sheetname	Sheet1
+TypeExitExcelWriterStep	file/split	N
+TypeExitExcelWriterStep	file/splitevery	0
+TypeExitExcelWriterStep	file/stream_data	N
+TypeExitExcelWriterStep	footer	N
+TypeExitExcelWriterStep	forceFormulaRecalculation	N
+TypeExitExcelWriterStep	header	Y
+TypeExitExcelWriterStep	leaveExistingStylesUnchanged	N
+TypeExitExcelWriterStep	makeSheetActive	Y
+TypeExitExcelWriterStep	rowWritingMethod	overwrite
+TypeExitExcelWriterStep	startingCell	A1
+TypeExitExcelWriterStep	template/enabled	N
+TypeExitExcelWriterStep	template/filename	template.xls
+TypeExitExcelWriterStep	template/hidden	N
+TypeExitExcelWriterStep	template/sheet_enabled	N
+TypeExitExcelWriterStep	template/sheetname	
+TypeExitGoogleAnalyticsInputStep	appName	pdi-google-analytics-app
+TypeExitGoogleAnalyticsInputStep	customSegment	
+TypeExitGoogleAnalyticsInputStep	customTableId	
+TypeExitGoogleAnalyticsInputStep	dimensions	ga:browser
+TypeExitGoogleAnalyticsInputStep	endDate	2026-12-27
+TypeExitGoogleAnalyticsInputStep	filters	
+TypeExitGoogleAnalyticsInputStep	metrics	ga:visits
+TypeExitGoogleAnalyticsInputStep	oauthKeyFile	
+TypeExitGoogleAnalyticsInputStep	oauthServiceAccount	service.account@developer.gserviceaccount.com
+TypeExitGoogleAnalyticsInputStep	profileName	
+TypeExitGoogleAnalyticsInputStep	profileTableId	
+TypeExitGoogleAnalyticsInputStep	rowLimit	0
+TypeExitGoogleAnalyticsInputStep	samplingLevel	DEFAULT
+TypeExitGoogleAnalyticsInputStep	segmentId	gaid::-1
+TypeExitGoogleAnalyticsInputStep	segmentName	All Visits
+TypeExitGoogleAnalyticsInputStep	sort	-ga:visits
+TypeExitGoogleAnalyticsInputStep	startDate	2026-12-27
+TypeExitGoogleAnalyticsInputStep	useCustomSegment	N
+TypeExitGoogleAnalyticsInputStep	useCustomTableId	N
+TypeExitGoogleAnalyticsInputStep	useSegment	Y
+Unique	count_field	
+Unique	count_rows	N
+Unique	error_description	
+Unique	fields	
+Unique	reject_duplicate_row	N
+UniqueRowsByHashSet	error_description	
+UniqueRowsByHashSet	fields	
+UniqueRowsByHashSet	reject_duplicate_row	N
+UniqueRowsByHashSet	store_values	N
+Update	commit	100
+Update	connection	
+Update	error_ignored	N
+Update	ignore_flag_field	
+Update	lookup/schema	
+Update	lookup/table	lookup table
+Update	skip_lookup	N
+Update	use_batch	N
+UserDefinedJavaClass	clear_result_fields	N
+UserDefinedJavaClass	definitions	
+UserDefinedJavaClass	fields	
+UserDefinedJavaClass	info_steps	
+UserDefinedJavaClass	target_steps	
+UserDefinedJavaClass	usage_parameters	
+Validator	concat_errors	N
+Validator	concat_separator	|
+Validator	validate_all	N
+ValueMapper	field_to_use	
+ValueMapper	fields	
+ValueMapper	non_match_default	
+ValueMapper	target_field	
+VectorWiseBulkLoader	buffer_size	5000
+VectorWiseBulkLoader	connection	
+VectorWiseBulkLoader	continue_on_error	N
+VectorWiseBulkLoader	delimiter	|
+VectorWiseBulkLoader	encoding	
+VectorWiseBulkLoader	error_file_name	
+VectorWiseBulkLoader	escape_special_characters	Y
+VectorWiseBulkLoader	fields	
+VectorWiseBulkLoader	fifo_file_name	${java.io.tmpdir}/fifoVW-${Internal.Step.CopyNr}
+VectorWiseBulkLoader	max_errors	50
+VectorWiseBulkLoader	sql_path	/opt/Ingres/IngresVW/ingres/bin/sql
+VectorWiseBulkLoader	table	
+VectorWiseBulkLoader	truncate_table	N
+VectorWiseBulkLoader	use_SSV_delimiter	N
+VectorWiseBulkLoader	use_authentication	N
+VectorWiseBulkLoader	use_dynamic_vnode	N
+VectorWiseBulkLoader	use_standard_conversion	N
+VectorWiseBulkLoader	use_vwload	N
+VerticaBulkLoader	abort_on_error	Y
+VerticaBulkLoader	connection	
+VerticaBulkLoader	direct	Y
+VerticaBulkLoader	exceptions_filename	
+VerticaBulkLoader	fields	
+VerticaBulkLoader	rejected_data_filename	
+VerticaBulkLoader	schema	
+VerticaBulkLoader	specify_fields	N
+VerticaBulkLoader	stream_name	
+VerticaBulkLoader	table	
+WebServiceAvailable	connectTimeOut	0
+WebServiceAvailable	readTimeOut	0
+WebServiceAvailable	resultfieldname	result
+WebServiceAvailable	urlField	
+WebServiceLookup	callStep	1000
+WebServiceLookup	compatible	N
+WebServiceLookup	fieldsIn	
+WebServiceLookup	fieldsOut	
+WebServiceLookup	httpLogin	
+WebServiceLookup	httpPassword	
+WebServiceLookup	passingInputData	Y
+WebServiceLookup	proxyHost	
+WebServiceLookup	proxyPort	
+WebServiceLookup	repeating_element	
+WebServiceLookup	reply_as_string	N
+WebServiceLookup	wsInFieldArgument	
+WebServiceLookup	wsInFieldContainer	
+WebServiceLookup	wsOperation	
+WebServiceLookup	wsOperationNamespace	
+WebServiceLookup	wsOperationRequest	
+WebServiceLookup	wsOutFieldArgument	
+WebServiceLookup	wsOutFieldContainer	
+WebServiceLookup	wsURL	
+WriteToLog	displayHeader	Y
+WriteToLog	fields	
+WriteToLog	limitRows	N
+WriteToLog	limitRowsNumber	0
+WriteToLog	loglevel	log_level_basic
+WriteToLog	logmessage	
+XBaseInput	accept_field	
+XBaseInput	accept_filenames	N
+XBaseInput	accept_stepname	
+XBaseInput	add_rownr	N
+XBaseInput	charset_name	
+XBaseInput	field_rownr	
+XBaseInput	file_dbf	
+XBaseInput	include	N
+XBaseInput	include_field	
+XBaseInput	limit	0
+XMLInputStream	addResultFile	N
+XMLInputStream	dataTypeDescriptionField	xml_data_type_description
+XMLInputStream	dataTypeNumericField	xml_data_type_numeric
+XMLInputStream	defaultStringLen	1024
+XMLInputStream	enableNamespaces	N
+XMLInputStream	enableTrim	Y
+XMLInputStream	encoding	UTF-8
+XMLInputStream	filename	
+XMLInputStream	filenameField	xml_filename
+XMLInputStream	includeDataTypeDescriptionField	Y
+XMLInputStream	includeDataTypeNumericField	N
+XMLInputStream	includeFilenameField	N
+XMLInputStream	includeRowNumberField	N
+XMLInputStream	includeXmlDataNameField	Y
+XMLInputStream	includeXmlDataValueField	Y
+XMLInputStream	includeXmlElementIDField	Y
+XMLInputStream	includeXmlElementLevelField	Y
+XMLInputStream	includeXmlLocationColumnField	N
+XMLInputStream	includeXmlLocationLineField	N
+XMLInputStream	includeXmlParentElementIDField	Y
+XMLInputStream	includeXmlParentPathField	Y
+XMLInputStream	includeXmlPathField	Y
+XMLInputStream	nrRowsToSkip	0
+XMLInputStream	rowLimit	0
+XMLInputStream	rowNumberField	xml_row_number
+XMLInputStream	sourceFieldName	
+XMLInputStream	sourceFromInput	N
+XMLInputStream	xmlDataNameField	xml_data_name
+XMLInputStream	xmlDataValueField	xml_data_value
+XMLInputStream	xmlElementIDField	xml_element_id
+XMLInputStream	xmlElementLevelField	xml_element_level
+XMLInputStream	xmlLocationColumnField	xml_location_column
+XMLInputStream	xmlLocationLineField	xml_location_line
+XMLInputStream	xmlParentElementIDField	xml_parent_element_id
+XMLInputStream	xmlParentPathField	xml_parent_path
+XMLInputStream	xmlPathField	xml_path
+XMLJoin	complexJoin	N
+XMLJoin	encoding	UTF-8
+XMLJoin	joinCompareField	
+XMLJoin	omitNullValues	N
+XMLJoin	omitXMLHeader	N
+XMLJoin	sourceXMLfield	
+XMLJoin	sourceXMLstep	
+XMLJoin	targetXMLfield	
+XMLJoin	targetXMLstep	
+XMLJoin	targetXPath	
+XMLJoin	valueXMLField	
+XMLOutput	encoding	UTF-8
+XMLOutput	fields	
+XMLOutput	file/SpecifyFormat	N
+XMLOutput	file/add_date	N
+XMLOutput	file/add_time	N
+XMLOutput	file/add_to_result_filenames	N
+XMLOutput	file/date_time_format	
+XMLOutput	file/do_not_open_newfile_init	N
+XMLOutput	file/extention	xml
+XMLOutput	file/name	file
+XMLOutput	file/omit_null_values	N
+XMLOutput	file/servlet_output	N
+XMLOutput	file/split	N
+XMLOutput	file/splitevery	0
+XMLOutput	file/zipped	N
+XMLOutput	name_space	
+XMLOutput	xml_main_element	Rows
+XMLOutput	xml_repeat_element	Row
+XSDValidator	addvalidationmsg	N
+XSDValidator	allowExternalEntities	Y
+XSDValidator	ifxmlunvalid	
+XSDValidator	ifxmlvalid	
+XSDValidator	outputstringfield	N
+XSDValidator	resultfieldname	result
+XSDValidator	validationmsgfield	ValidationMsgField
+XSDValidator	xdsfilename	
+XSDValidator	xmlsourcefile	N
+XSDValidator	xmlstream	
+XSDValidator	xsddefinedfield	
+XSDValidator	xsdsource	filename
+XSLT	fieldname	
+XSLT	outputproperties	
+XSLT	parameters	
+XSLT	resultfieldname	result
+XSLT	xslfactory	JAXP
+XSLT	xslfieldisafile	Y
+XSLT	xslfilefield	
+XSLT	xslfilefielduse	N
+XSLT	xslfilename	
+YamlInput	IsAFile	N
+YamlInput	IsIgnoreEmptyFile	N
+YamlInput	IsInFields	N
+YamlInput	YamlField	
+YamlInput	addresultfile	N
+YamlInput	doNotFailIfNoFile	Y
+YamlInput	encoding	
+YamlInput	fields	
+YamlInput	file	
+YamlInput	include	N
+YamlInput	include_field	
+YamlInput	limit	0
+YamlInput	rownum	N
+YamlInput	rownum_field	
+YamlInput	validating	N
+ZipFile	addresultfilenames	N
+ZipFile	baseFolderField	
+ZipFile	createparentfolder	N
+ZipFile	keepsourcefolder	N
+ZipFile	movetofolderfield	
+ZipFile	operation_type	
+ZipFile	overwritezipentry	N
+ZipFile	sourcefilenamefield	
+ZipFile	targetfilenamefield	
+getXMLData	IsAFile	N
+getXMLData	IsIgnoreEmptyFile	N
+getXMLData	IsInFields	N
+getXMLData	XmlField	
+getXMLData	addresultfile	N
+getXMLData	doNotFailIfNoFile	Y
+getXMLData	encoding	
+getXMLData	extensionFieldName	
+getXMLData	fields	
+getXMLData	file	
+getXMLData	hiddenFieldName	
+getXMLData	ignorecomments	N
+getXMLData	include	N
+getXMLData	include_field	
+getXMLData	lastModificationTimeFieldName	
+getXMLData	limit	0
+getXMLData	loopxpath	
+getXMLData	namespaceaware	N
+getXMLData	pathFieldName	
+getXMLData	prunePath	
+getXMLData	readurl	N
+getXMLData	rootUriNameFieldName	
+getXMLData	rownum	N
+getXMLData	rownum_field	
+getXMLData	shortFileFieldName	
+getXMLData	sizeFieldName	
+getXMLData	uriNameFieldName	
+getXMLData	usetoken	N
+getXMLData	validating	N

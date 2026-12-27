@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs the example transformations with a real Kettle (Pan) and stores what Kettle writes in examples/<name>/kettle/.
 # The parity tests then compare ktra's output with these files instead of the hand-written ones in
 # examples/<name>/expected.
@@ -14,7 +15,7 @@ PDI_HOME="${1:?usage: $0 /path/to/data-integration}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -x "$PDI_HOME/pan.sh" ] || { echo "No pan.sh in $PDI_HOME" >&2; exit 2; }
 
-EXAMPLES=(orders join clean route concat formats lines select sequence lookup)
+EXAMPLES=(orders join clean route concat formats lines select sequence lookup joinnull)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0

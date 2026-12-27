@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.ir;
 
 import org.junit.jupiter.api.Test;

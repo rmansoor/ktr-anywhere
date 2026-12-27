@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>joinnull_right</name>
+    <description>Merge Join (RIGHT OUTER) where both inputs have a row with a NULL key, and the right input repeats a key. Kettle joins NULL with NULL.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/joinnull</default_value></parameter>
+      <parameter><name>OUTPUT_DIR</name><default_value>/tmp/ktra-out</default_value></parameter>
+    </parameters>
+  </info>
+  <order>
+    <hop><from>Left</from><to>Sort left</to><enabled>Y</enabled></hop>
+    <hop><from>Right</from><to>Sort right</to><enabled>Y</enabled></hop>
+    <hop><from>Sort left</from><to>Join</to><enabled>Y</enabled></hop>
+    <hop><from>Sort right</from><to>Join</to><enabled>Y</enabled></hop>
+    <hop><from>Join</from><to>Out</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Left</name>
+    <type>CsvInput</type>
+    <copies>1</copies>
+    <filename>${INPUT_DIR}/left.csv</filename>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>id</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>a</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>N</lazy_conversion>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Right</name>
+    <type>CsvInput</type>
+    <copies>1</copies>
+    <filename>${INPUT_DIR}/right.csv</filename>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>id2</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>b</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>N</lazy_conversion>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <filename_field/>
+    <rownum_field/>
+    <include_filename>N</include_filename>
+    <add_filename_result>N</add_filename_result>
+    <parallel>N</parallel>
+    <encoding/>
+    <GUI><xloc>96</xloc><yloc>224</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Sort left</name>
+    <type>SortRows</type>
+    <copies>1</copies>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field><name>id</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field>
+    </fields>
+    <GUI><xloc>256</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Sort right</name>
+    <type>SortRows</type>
+    <copies>1</copies>
+    <directory>%%java.io.tmpdir%%</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field><name>id2</name><ascending>Y</ascending><case_sensitive>N</case_sensitive><collator_enabled>N</collator_enabled><collator_strength>0</collator_strength><presorted>N</presorted></field>
+    </fields>
+    <GUI><xloc>256</xloc><yloc>224</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Join</name>
+    <type>MergeJoin</type>
+    <copies>1</copies>
+    <join_type>RIGHT OUTER</join_type>
+    <step1>Sort left</step1>
+    <step2>Sort right</step2>
+    <keys_1><key>id</key></keys_1>
+    <keys_2><key>id2</key></keys_2>
+    <GUI><xloc>416</xloc><yloc>160</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Out</name>
+    <type>TextFileOutput</type>
+    <copies>1</copies>
+    <separator>|</separator>
+    <enclosure/>
+    <header>Y</header>
+    <compression>None</compression>
+    <file><name>${OUTPUT_DIR}/join_right</name><append>N</append></file>
+    <fields/>
+    <format>UNIX</format>
+    <enclosure_forced>N</enclosure_forced>
+    <enclosure_fix_disabled>N</enclosure_fix_disabled>
+    <footer>N</footer>
+    <encoding/>
+    <endedLine/>
+    <fileNameInField>N</fileNameInField>
+    <fileNameField/>
+    <create_parent_folder>Y</create_parent_folder>
+    <GUI><xloc>576</xloc><yloc>160</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

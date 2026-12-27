@@ -93,15 +93,16 @@ it is not a general guarantee.
 Kafka input and output run on Flink streaming. Kettle's consumer hands batches to a sub-transformation, so the compiler
 reads that file and makes its steps part of the plan (the input step receives the Kafka rows, `SUB_STEP` names the step
 the following hops start from). All outputs of a streaming program run as one job, so one consumer reads each topic.
-Delivery is at-least-once: offsets commit at checkpoints, and the sink does not use transactions.
+Delivery is at-least-once by default: offsets commit at checkpoints. With `--kafka-delivery exactly-once` the sink uses
+transactions, and a reader with `isolation.level=read_committed` sees each message once. Kafka over SASL and SSL works,
+with the secrets by reference. Tumbling windows for Group By work (processing or event time).
 
-Not done: Kafka over SASL or SSL, exactly-once Kafka output, windows, and a restart test with more than one parallel
-task or on object storage.
+Not done: sliding and session windows, and a restart test with more than one parallel task or on object storage.
 
 ## Open questions
 
 - Does the real Kettle engine agree with every rule in section 4? The Kettle source was read to derive them. A run
   of Kettle on the examples is the check, and the expected files should then come from it.
-- Merge Join with NULL keys. Kettle's merge compares keys with its own NULL rule. SQL join does not match NULL
-  keys. Not yet verified.
+- Merge Join with NULL keys: answered. Real Kettle (Pan, PDI 10.1) joins a NULL key with a NULL key in all four join
+  types, so the join condition is null-safe (`examples/joinnull`).
 - How much of a transformation must be SQL-expressible before an opt-in classic-compute path is worth building.

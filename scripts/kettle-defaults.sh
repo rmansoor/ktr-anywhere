@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Adds Kettle's default values for the elements a step lacks, to the given .ktr files (default: all examples), so that
 # Spoon and Pan can open and run them. It asks a real PDI install what a new step of each type looks like.
 #

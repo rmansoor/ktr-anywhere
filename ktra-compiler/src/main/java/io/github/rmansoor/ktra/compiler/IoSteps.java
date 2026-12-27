@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.compiler;
 
 import io.github.rmansoor.ktra.ir.DataType;
@@ -220,6 +221,11 @@ final class IoSteps {
         if (Xml.isBlank(path)) {
             c.error(s.name(), "No file name");
             ok = false;
+        }
+        // Kettle spells this element "extention". It writes NAME.EXTENSION; ktra writes a folder with that name.
+        String extension = file == null ? null : c.text(file, "extention");
+        if (!Xml.isBlank(extension) && !Xml.isBlank(path)) {
+            path = path + "." + extension.trim();
         }
         String enc = c.text(el, "encoding");
         if (!Xml.isBlank(enc) && !isUtf8(enc)) {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package io.github.rmansoor.ktra.parity.flink;
 
 import io.github.rmansoor.ktra.compiler.KtrCompiler;
@@ -229,6 +230,17 @@ class FlinkExamplesParityTest {
         }
         org.junit.jupiter.api.Assertions.assertTrue(all.toString().contains("Lookup: a key has more than one lookup "
                 + "row"), all.toString());
+    }
+
+    /** Merge Join with NULL keys on both sides, for each join type, as PDI 10.1 joins them. */
+    @Test
+    void mergeJoinsMatchKettleWhenKeysAreNull() throws IOException {
+        for (String kind : List.of("inner", "left", "right", "full")) {
+            run("joinnull", "joinnull_" + kind + ".ktr");
+            assertEquals(sortedRows(rawBody(EXAMPLES.resolve("joinnull").resolve("kettle")
+                            .resolve("join_" + kind + ".txt"))), sortedRows(rawActual("joinnull", "join_" + kind)),
+                    kind);
+        }
     }
 
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */

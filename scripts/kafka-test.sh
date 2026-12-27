@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs examples/kafka on a real Flink cluster and a real Kafka broker, and checks:
 #   1. messages that were already on the topic, and keys, are read and sent on (the sub-transformation upper-cases them)
 #   2. a message without a key, and messages added while the job runs, arrive (no key stays no key)

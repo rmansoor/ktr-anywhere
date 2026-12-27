@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import org.pentaho.di.core.KettleEnvironment;
 import org.pentaho.di.core.plugins.PluginInterface;
 import org.pentaho.di.core.plugins.PluginRegistry;

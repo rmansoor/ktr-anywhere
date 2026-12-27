@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Tests that a streaming run loses no rows and writes none twice, on a real Flink cluster that this script starts:
 #   1. a planned restart: stop with a savepoint, add a file, start again from the savepoint
 #   2. a crash: kill -9 the TaskManager shortly after a new file arrives, start a new one, let Flink recover
