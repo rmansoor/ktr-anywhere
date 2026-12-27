@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>kafka_batch</name>
+    <description>A batch run that sends the rows of a file to Kafka (Flink batch mode). The run ends after the last row.</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/kafka</default_value></parameter>
+      <parameter><name>BOOTSTRAP</name><default_value>localhost:9092</default_value></parameter>
+    </parameters>
+  </info>
+  <order>
+    <hop><from>Rows</from><to>Kafka Producer</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Rows</name>
+    <type>CsvInput</type>
+    <copies>1</copies>
+    <filename>${INPUT_DIR}/batch.csv</filename>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>Key</name><type>String</type><trim_type>none</trim_type></field>
+      <field><name>Message</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>N</lazy_conversion>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Kafka Producer</name>
+    <type>KafkaProducerOutput</type>
+    <copies>1</copies>
+    <connectionType>DIRECT</connectionType>
+    <directBootstrapServers>${BOOTSTRAP}</directBootstrapServers>
+    <clusterName/>
+    <topic>ktra_batch_out</topic>
+    <clientId>ktra</clientId>
+    <keyField>Key</keyField>
+    <messageField>Message</messageField>
+    <advancedConfig>
+    </advancedConfig>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

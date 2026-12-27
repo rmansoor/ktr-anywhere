@@ -88,6 +88,38 @@ class FlinkStreamingTest {
         }
     }
 
+    /**
+     * Generate Rows in streaming mode: the generator is bounded, so the job ends after its rows. The text is what Pan
+     * wrote for the same fields (examples/sequence/kettle/generated.txt, without the sequence column).
+     */
+    @Test
+    void generatedRowsAreWrittenInStreamingModeAndTheJobEnds(@TempDir Path dir) throws Exception {
+        Path ktr = dir.resolve("gen.ktr");
+        Path out = dir.resolve("out");
+        String gen = Files.readString(EXAMPLES.resolve("sequence/sequence.ktr"));
+        String step = gen.substring(gen.indexOf("  <step>\n    <name>Gen</name>"), gen.indexOf("  <step>\n    <name>Up</name>"));
+        Files.writeString(ktr, "<transformation><info><name>gen</name></info><order><hop><from>Gen</from><to>Out</to>"
+                + "<enabled>Y</enabled></hop></order>" + step + "<step><name>Out</name><type>TextFileOutput</type>"
+                + "<separator>|</separator><enclosure/><header>N</header><file><name>" + out + "</name></file>"
+                + "<fields/><format>UNIX</format></step></transformation>");
+        SqlProgram program = SqlBackend.lower(KtrCompiler.compile(ktr, Map.of()).planOrThrow(), Dialect.FLINK,
+                LowerOptions.streaming("1 s", "2 s"));
+        TableEnvironment env = TableEnvironment.create(EnvironmentSettings.inStreamingMode());
+        env.getConfig().set("execution.checkpointing.interval", "1 s");
+        env.getConfig().set("parallelism.default", "1");
+        program.setup().forEach(env::executeSql);
+        env.executeSql(program.statements().get(0).sql()).await(90, java.util.concurrent.TimeUnit.SECONDS);
+        List<String> lines = new ArrayList<>();
+        try (Stream<Path> files = Files.list(out)) {
+            for (Path p : files.filter(f -> !f.getFileName().toString().startsWith(".")).toList()) {
+                lines.addAll(Files.readAllLines(p));
+            }
+        }
+        List<String> kettle = Files.readAllLines(EXAMPLES.resolve("sequence/kettle/generated.txt")).stream().skip(1)
+                .map(l -> l.substring(0, l.lastIndexOf('|'))).toList();
+        assertEquals(kettle, lines);
+    }
+
     private static JobClient startWindow(Path in, Path out, String window) throws IOException {
         CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("window/window.ktr"),
                 Map.of("INPUT_DIR", in.toString(), "OUTPUT_DIR", out.toString()),

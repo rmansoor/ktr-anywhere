@@ -6,6 +6,7 @@
 #   4. the metadata fields written to the file (topic, partition, offset, timestamp) equal what Kafka says
 #   5. a Group By with a 10-second window on the Kafka timestamp (examples/kafka/kafka_window.ktr) counts per key
 #      and window exactly as the timestamps Kafka reports give
+#   6. a batch run (examples/kafka/kafka_batch.ktr, --mode batch) sends the rows of a file to a topic and ends
 #
 # usage: scripts/kafka-test.sh /path/to/flink-2.4.0 [path/to/ktra.jar]
 # Needs Docker (a Kafka broker runs in a container named ktra-kafka-test on 127.0.0.1:9092), Java 17 or 21, python3 and
@@ -136,4 +137,16 @@ for (k, w), n in sorted(c.items()):
 GOT="$(cat "$WOUT"/part-* 2>/dev/null | grep -v '^$' | sort)"
 check "windows on the Kafka timestamp: one row per key and window, with the counts Kafka's timestamps give" "$WANT" "$GOT"
 ktra stop "$JW" --gateway "$GATEWAY" >/dev/null 2>&1 || true
+
+# 6. Kafka Producer in batch mode: the run ends by itself after the last row, and each row is a message.
+docker exec "$BROKER" $KAFKA/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic ktra_batch_out \
+  --partitions 1 --replication-factor 1 >/dev/null 2>&1 || true
+if ktra run "$ROOT/examples/kafka/kafka_batch.ktr" -P INPUT_DIR="$ROOT/examples/kafka" --target flink --mode batch \
+    --gateway "$GATEWAY" > "$WORK/batch.log" 2>&1; then BATCH=ended; else BATCH="failed: $(tail -3 "$WORK/batch.log")"; fi
+check "a batch run that sends a file to Kafka ends by itself" "ended" "$BATCH"
+GOT_BATCH="$(docker exec "$BROKER" $KAFKA/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ktra_batch_out \
+  --from-beginning --max-messages 3 --timeout-ms 20000 --property print.key=true --property key.separator='|' \
+  2>/dev/null | sort)"
+check "each row of the file is one message, with its key (no key stays no key)" \
+  "$(printf 'b1|first\nb2|second\nnull|nokey' | sort)" "$GOT_BATCH"
 exit $FAILED
