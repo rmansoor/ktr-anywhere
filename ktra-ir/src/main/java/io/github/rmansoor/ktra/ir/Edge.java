@@ -14,6 +14,8 @@ public record Edge(String from, String fromPort, String to, String toPort) {
     public static final String CASE_PREFIX = "case:";
     public static final String HEAD = "head";
     public static final String TAIL = "tail";
+    /** The rows a Stream Lookup looks values up in. */
+    public static final String LOOKUP = "lookup";
 
     public Edge {
         Objects.requireNonNull(from, "from");

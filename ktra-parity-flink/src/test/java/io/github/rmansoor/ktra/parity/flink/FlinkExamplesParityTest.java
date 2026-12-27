@@ -210,6 +210,27 @@ class FlinkExamplesParityTest {
                 && e.getMessage().contains("Sort Rows"), e.getMessage());
     }
 
+    /** Stream Lookup after Sort Rows on the lookup rows: the last row of a repeated key is defined. */
+    @Test
+    void aStreamLookupOnSortedRowsMatchesKettle() throws IOException {
+        run("lookup", "stream_lookup_sorted.ktr");
+        assertEquals(sortedRows(rawBody(EXAMPLES.resolve("lookup").resolve("kettle").resolve("looked_up_sorted.txt"))),
+                sortedRows(rawActual("lookup", "looked_up_sorted")));
+    }
+
+    /** Flink has no order of a file's rows: a repeated lookup key stops the run, with the reason in the error. */
+    @Test
+    void aRepeatedLookupKeyInFileOrderStopsTheRunOnFlink() {
+        Throwable e = org.junit.jupiter.api.Assertions.assertThrows(Throwable.class,
+                () -> run("lookup", "stream_lookup.ktr"));
+        StringBuilder all = new StringBuilder();
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            all.append(t.getMessage()).append('\n');
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(all.toString().contains("Lookup: a key has more than one lookup "
+                + "row"), all.toString());
+    }
+
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {

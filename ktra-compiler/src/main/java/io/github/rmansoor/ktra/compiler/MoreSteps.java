@@ -126,7 +126,7 @@ final class MoreSteps {
         return ok ? calcs : null;
     }
 
-    private static boolean validConstant(DataType type, String text) {
+    static boolean validConstant(DataType type, String text) {
         try {
             switch (type) {
                 case INTEGER -> Long.parseLong(text.trim());
@@ -424,5 +424,30 @@ final class MoreSteps {
                 file != null && Xml.yes(file, "fast_dump"), fields,
                 own != null && Xml.yes(own, "removeSelectedFields"),
                 own == null ? null : IoSteps.intOrNull(Xml.text(own, "targetFieldLength")));
+    }
+
+    /**
+     * Stream Lookup: keys (stream field and lookup field) and values (lookup field, new name, default). The value
+     * type must be the lookup field's type, which the plan checks; the default is checked against it later.
+     */
+    static Node streamLookup(Ctx c, KtrCompiler.StepInfo s) {
+        Element lookup = Xml.child(s.el(), "lookup");
+        if (Xml.isBlank(Xml.text(s.el(), "from"))) {
+            c.error(s.name(), "The step to look values up in is not set");
+            return null;
+        }
+        List<String> keys = new ArrayList<>();
+        List<String> lookupKeys = new ArrayList<>();
+        for (Element k : Xml.children(lookup, "key")) {
+            keys.add(Xml.text(k, "name", "").trim());
+            lookupKeys.add(Xml.text(k, "field", "").trim());
+        }
+        List<Node.LookupValue> values = new ArrayList<>();
+        for (Element v : Xml.children(lookup, "value")) {
+            String dflt = c.text(v, "default");
+            values.add(new Node.LookupValue(Xml.text(v, "name", "").trim(), Xml.text(v, "rename", "").trim(),
+                    Xml.isBlank(dflt) ? null : dflt));
+        }
+        return new Node.StreamLookup(s.name(), keys, lookupKeys, values);
     }
 }

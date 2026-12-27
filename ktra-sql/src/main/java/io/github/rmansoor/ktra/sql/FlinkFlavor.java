@@ -251,6 +251,12 @@ final class FlinkFlavor implements Flavor {
                 : "CAST(TO_DATE(" + text + ", " + str(javaPattern) + ") AS TIMESTAMP(3))";
     }
 
+    /** Flink has no raise_error: a failed cast stops the job, and its error shows the text. */
+    @Override
+    public String fail(String message, String count) {
+        return "CAST(CONCAT(" + str("ktra: " + message + " (") + ", CAST(" + count + " AS STRING), ' rows)') AS INT)";
+    }
+
     /** Flink's built-in datagen connector, with a bounded sequence so that it ends after {@code rows} rows. */
     @Override
     public String rowsFrom(String name, long rows, List<String> setup) {

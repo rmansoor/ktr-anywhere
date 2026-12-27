@@ -50,6 +50,7 @@ public record Plan(int version, String name, List<Node> nodes, List<Edge> edges)
             case Node.RowGenerator s -> List.of();
             case Node.Join j -> List.of(Edge.LEFT, Edge.RIGHT);
             case Node.Append a -> List.of(Edge.HEAD, Edge.TAIL);
+            case Node.StreamLookup l -> List.of(Edge.IN, Edge.LOOKUP);
             default -> List.of(Edge.IN);
         };
     }

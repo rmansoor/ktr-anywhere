@@ -106,6 +106,11 @@ final class SparkFlavor implements Flavor {
     }
 
     @Override
+    public String fail(String message, String count) {
+        return "raise_error(CONCAT(" + str(message + " (") + ", CAST(" + count + " AS STRING), ' rows)'))";
+    }
+
+    @Override
     public String rowsFrom(String name, long rows, List<String> setup) {
         return "(SELECT id AS `n` FROM range(" + rows + ")) AS " + Sql.q("rows_" + name);
     }

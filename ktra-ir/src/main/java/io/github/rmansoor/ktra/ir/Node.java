@@ -36,7 +36,8 @@ import java.util.TreeMap;
         @JsonSubTypes.Type(Node.TextSink.class),
         @JsonSubTypes.Type(Node.RowGenerator.class),
         @JsonSubTypes.Type(Node.Sequence.class),
-        @JsonSubTypes.Type(Node.UpsertSink.class)
+        @JsonSubTypes.Type(Node.UpsertSink.class),
+        @JsonSubTypes.Type(Node.StreamLookup.class)
 })
 public sealed interface Node {
 
@@ -159,6 +160,30 @@ public sealed interface Node {
         public long cycle() {
             long steps = Math.floorDiv(max - start, increment);
             return Math.max(1, steps + 1);
+        }
+    }
+
+    /** A value of Stream Lookup: the lookup field, its new name, and the text used when no row matches. */
+    record LookupValue(String field, String rename, String defaultText) {
+        public LookupValue {
+            Objects.requireNonNull(field, "field");
+        }
+        public String outputName() { return rename == null || rename.isEmpty() ? field : rename; }
+    }
+
+    /**
+     * Stream Lookup: each row of the main input ({@link Edge#IN}) gets values from the row of the lookup input
+     * ({@link Edge#LOOKUP}) with the same keys. As in Kettle: NULL keys match NULL keys, the last lookup row of a key
+     * wins, no match gives the default, and a match with a NULL value gives NULL.
+     */
+    @JsonTypeName("streamLookup")
+    record StreamLookup(String id, List<String> keys, List<String> lookupKeys, List<LookupValue> values)
+            implements Node {
+        public StreamLookup {
+            Objects.requireNonNull(id, "id");
+            keys = List.copyOf(keys);
+            lookupKeys = List.copyOf(lookupKeys);
+            values = List.copyOf(values);
         }
     }
 

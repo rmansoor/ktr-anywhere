@@ -175,6 +175,9 @@ final class Lowering {
             case Node.Join j -> {
                 return List.of(new Cte(name, join(j)));
             }
+            case Node.StreamLookup l -> {
+                return streamLookup(l, name);
+            }
             case Node.Switch sw -> {
                 return switchCtes(sw, name);
             }
@@ -331,7 +334,11 @@ final class Lowering {
     }
 
     private Chain rowByRowSource(Node n) {
-        Node cur = plan.node(plan.inputEdge(n.id(), Edge.IN).orElseThrow().from());
+        return chainFrom(plan.node(plan.inputEdge(n.id(), Edge.IN).orElseThrow().from()));
+    }
+
+    private Chain chainFrom(Node start) {
+        Node cur = start;
         boolean throughSequence = false;
         while (true) {
             switch (cur) {
@@ -355,6 +362,107 @@ final class Lowering {
                 }
             }
         }
+    }
+
+    /**
+     * Stream Lookup. The lookup rows are cut to one per key: the last one, as Kettle keeps it, in the known sort order
+     * or (on Spark) the order of the file. When that order is not known, a key with more than one lookup row stops the
+     * run. Then each main row gets the values of the row with equal keys (NULL equals NULL), or the defaults.
+     */
+    private List<Cte> streamLookup(Node.StreamLookup l, String name) {
+        List<Field> main = inSchema(l, Edge.IN);
+        List<Field> look = inSchema(l, Edge.LOOKUP);
+        Node feeder = plan.node(plan.inputEdge(l.id(), Edge.LOOKUP).orElseThrow().from());
+        String from = in(l, Edge.LOOKUP);
+        List<Cte> out = new ArrayList<>();
+        String partition = l.lookupKeys().stream().map(Sql::q).collect(Collectors.joining(", "));
+        String order;
+        boolean check = false;
+        List<Node.SortKey> sorted = ordering(feeder);
+        if (!sorted.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Node.SortKey k : sorted) {
+                boolean isText = look.stream().anyMatch(x -> x.name().equals(k.field()) && x.type() == DataType.STRING);
+                String col = Sql.q(k.field());
+                // The last row in the sort order comes first in the reverse order.
+                parts.add((isText && !k.caseSensitive() ? "lower(" + col + ")" : col)
+                        + (k.ascending() ? " DESC NULLS LAST" : " ASC NULLS FIRST"));
+            }
+            order = String.join(", ", parts);
+        } else if (chainFrom(feeder).source() instanceof Node.CsvSource && flavor.fileOrder() != null) {
+            String withPos = name + "_pos";
+            out.add(new Cte(withPos, "SELECT " + cols(look) + ", " + flavor.fileOrder() + " AS `__ktra_pos` FROM "
+                    + from));
+            from = Sql.q(withPos);
+            order = "`__ktra_pos` DESC";
+        } else {
+            order = Sql.q(l.lookupKeys().get(0));
+            check = true;
+        }
+        List<String> sel = new ArrayList<>();
+        for (int i = 0; i < l.lookupKeys().size(); i++) {
+            sel.add(Sql.q(l.lookupKeys().get(i)) + " AS `__ktra_k" + i + "`");
+        }
+        for (int j = 0; j < l.values().size(); j++) {
+            sel.add(Sql.q(l.values().get(j).field()) + " AS `__ktra_v" + j + "`");
+        }
+        out.add(new Cte(name + "_l", "SELECT " + String.join(", ", sel) + ", ROW_NUMBER() OVER (PARTITION BY "
+                + partition + " ORDER BY " + order + ") AS `__ktra_rn`, COUNT(*) OVER (PARTITION BY " + partition
+                + ") AS `__ktra_n` FROM " + from));
+        List<String> keep = new ArrayList<>();
+        for (int i = 0; i < l.lookupKeys().size(); i++) {
+            keep.add("`__ktra_k" + i + "`");
+        }
+        for (int j = 0; j < l.values().size(); j++) {
+            keep.add("`__ktra_v" + j + "`");
+        }
+        String checkCol = check ? ", CASE WHEN `__ktra_n` > 1 THEN " + flavor.fail(l.id() + ": a key has more than "
+                + "one lookup row, and Kettle keeps the last one, but the order of the lookup rows is not known here. "
+                + "Sort the lookup rows, or remove the duplicates", "`__ktra_n`") + " END AS `__ktra_check`" : "";
+        out.add(new Cte(name + "_u", "SELECT " + String.join(", ", keep) + ", 1 AS `__ktra_found`" + checkCol
+                + " FROM " + Sql.q(name + "_l") + " WHERE `__ktra_rn` = 1"));
+        List<String> list = new ArrayList<>(main.stream().map(f -> "m." + Sql.q(f.name()) + " AS " + Sql.q(f.name()))
+                .toList());
+        for (int j = 0; j < l.values().size(); j++) {
+            Node.LookupValue v = l.values().get(j);
+            Field f = look.stream().filter(x -> x.name().equals(v.field())).findFirst().orElseThrow();
+            list.add("CASE WHEN u.`__ktra_found` IS NULL THEN " + lookupDefault(l, v, f.type()) + " ELSE u.`__ktra_v"
+                    + j + "` END AS " + Sql.q(v.outputName()));
+        }
+        List<String> on = new ArrayList<>();
+        for (int i = 0; i < l.keys().size(); i++) {
+            on.add(flavor.nullSafeEq("m." + Sql.q(l.keys().get(i)), "u.`__ktra_k" + i + "`"));
+        }
+        if (check) {
+            on.add("u.`__ktra_check` IS NULL");
+        }
+        out.add(new Cte(name, "SELECT " + String.join(", ", list) + " FROM " + in(l, Edge.IN) + " m LEFT JOIN "
+                + Sql.q(name + "_u") + " u ON " + String.join(" AND ", on)));
+        return out;
+    }
+
+    /** The default of a lookup value as a literal of the lookup field's type, or NULL. */
+    private String lookupDefault(Node.StreamLookup l, Node.LookupValue v, DataType type) {
+        String text = v.defaultText();
+        if (text == null) {
+            return "CAST(NULL AS " + flavor.type(type) + ")";
+        }
+        try {
+            switch (type) {
+                case STRING -> {
+                    return flavor.str(text);
+                }
+                case INTEGER -> Long.parseLong(text.trim());
+                case NUMBER -> Double.parseDouble(text.trim());
+                case BIGNUMBER -> new java.math.BigDecimal(text.trim());
+                default -> throw new io.github.rmansoor.ktra.ir.PlanException(l.id() + ": a default for the "
+                        + type + " value '" + v.field() + "' is not supported yet");
+            }
+        } catch (NumberFormatException e) {
+            throw new io.github.rmansoor.ktra.ir.PlanException(l.id() + ": the default '" + text + "' of '"
+                    + v.field() + "' is not a valid " + type + " value");
+        }
+        return "CAST(" + flavor.str(text.trim()) + " AS " + flavor.type(type) + ")";
     }
 
     /**
@@ -510,6 +618,10 @@ final class Lowering {
                 return out;
             }
             case Node.Sequence q -> {
+                return upstream(n);
+            }
+            case Node.StreamLookup l -> {
+                // Kettle keeps the order of the main rows.
                 return upstream(n);
             }
             case Node.GroupBy g -> {

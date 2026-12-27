@@ -212,6 +212,20 @@ class ExamplesParityTest {
         assertEquals(List.of(), spark.rows("SELECT id FROM default.ktra_upsert"));
     }
 
+    /** Stream Lookup, straight from a file (the order of the file) and after Sort Rows, as PDI 10.1 looks up. */
+    @Test
+    void streamLookupsMatchKettle() throws IOException {
+        run("lookup", "stream_lookup.ktr");
+        run("lookup", "stream_lookup_sorted.ktr");
+        for (String name : List.of("looked_up", "looked_up_sorted")) {
+            List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("lookup").resolve("kettle").resolve(name + ".txt"));
+            List<String> act = LocalSpark.readRawLines(OUT.resolve("lookup").resolve(name));
+            assertEquals(exp.get(0), act.get(0), name + ": the header");
+            assertEquals(exp.stream().skip(1).sorted().toList(),
+                    act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList(), name);
+        }
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

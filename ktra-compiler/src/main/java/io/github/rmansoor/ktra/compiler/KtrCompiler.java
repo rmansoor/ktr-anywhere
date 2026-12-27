@@ -412,6 +412,9 @@ public final class KtrCompiler {
                                 + "' feeds. Set both input steps in the join"));
                         continue;
                     }
+                } else if (to instanceof Node.StreamLookup) {
+                    String lookupFrom = Xml.text(steps.get(h.to()).el(), "from", "").trim();
+                    toPort = h.from().equals(lookupFrom) ? Edge.LOOKUP : Edge.IN;
                 } else if (to instanceof Node.Append) {
                     StepInfo appendInfo = steps.get(h.to());
                     String head = Xml.text(appendInfo.el(), "head_name", "").trim();

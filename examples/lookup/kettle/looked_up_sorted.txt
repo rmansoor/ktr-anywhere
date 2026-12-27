@@ -1,0 +1,8 @@
+id|name|lbl|score
+1|a|one|10
+2|b|TWO|22
+3|c|none|-1
+|n|nul|0
+4|d|none|-1
+6|f||
+7|g|none|-1

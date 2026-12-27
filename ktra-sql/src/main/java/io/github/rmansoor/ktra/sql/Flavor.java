@@ -43,6 +43,12 @@ interface Flavor {
      */
     String formatNumber(String col, io.github.rmansoor.ktra.ir.DataType type, String pattern);
 
+    /**
+     * An expression that stops the run with {@code message} when it is evaluated. {@code count} is a number column
+     * added to the message, which also keeps the planner from evaluating the expression early.
+     */
+    String fail(String message, String count);
+
     /** True when {@link #formatNumber} takes every DecimalFormat pattern, not only a common subset. */
     default boolean anyNumberPattern() {
         return true;

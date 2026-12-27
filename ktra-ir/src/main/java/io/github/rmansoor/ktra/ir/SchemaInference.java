@@ -169,6 +169,28 @@ public final class SchemaInference {
                 requireDistinct(node.id(), res);
                 return res;
             }
+            case Node.StreamLookup l -> {
+                List<Field> main = input(plan, node, Edge.IN, done);
+                List<Field> look = input(plan, node, Edge.LOOKUP, done);
+                if (l.keys().isEmpty() || l.keys().size() != l.lookupKeys().size()) {
+                    throw new PlanException(node.id() + ": Stream Lookup needs at least one key, with a field on "
+                            + "both sides");
+                }
+                for (int i = 0; i < l.keys().size(); i++) {
+                    Field a = find(main, l.keys().get(i), node.id());
+                    Field b = find(look, l.lookupKeys().get(i), node.id());
+                    if (a.type() != b.type()) {
+                        throw new PlanException(node.id() + ": key '" + a.name() + "' is " + a.type() + " but '"
+                                + b.name() + "' is " + b.type());
+                    }
+                }
+                List<Field> res = new ArrayList<>(main);
+                for (Node.LookupValue v : l.values()) {
+                    res.add(find(look, v.field(), node.id()).named(v.outputName()));
+                }
+                requireDistinct(node.id(), res);
+                return res;
+            }
             case Node.Join j -> {
                 List<Field> left = input(plan, node, Edge.LEFT, done);
                 List<Field> right = input(plan, node, Edge.RIGHT, done);
