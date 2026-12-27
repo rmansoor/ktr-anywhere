@@ -41,8 +41,8 @@ public final class Cli {
               sql     Print the Spark SQL. Option: --dialect databricks (default) | spark
               run     Run on a Databricks SQL warehouse (serverless works), or with --target flink on a Flink
                       cluster. On Databricks it checks the Table Input schemas first.
-              jobs    List the jobs on a Flink cluster (--gateway).
-              stop    Stop a Flink job: ktra stop JOBID --gateway URL [--savepoint true].
+              jobs    List the jobs on a Flink cluster (--gateway, or --target-name NAME for a saved Flink target).
+              stop    Stop a Flink job: ktra stop JOBID --gateway URL [--savepoint true], or --target-name NAME for a saved Flink target.
               window  Save Group By windows next to the file (NAME.ktra.json), so runs from Spoon use them too:
                         ktra window FILE.ktr "STEP=1 min,time=Timestamp,delay=5 s"   (STEP= removes; none lists)
               schema  Read the columns of every Table Input query from the warehouse and save them next to the
@@ -559,9 +559,23 @@ public final class Cli {
                     return 2;
                 }
             }
+            if (opts.containsKey("target-name")) {
+                // The gateway, its token and the other options of a saved Flink target.
+                Map<String, String> merged = withTarget(opts);
+                if (merged == null) {
+                    return 2;
+                }
+                if (!"flink".equals(merged.get("target"))) {
+                    err.println(args[0] + " works on Flink targets. '" + opts.get("target-name")
+                            + "' is a Databricks target");
+                    return 2;
+                }
+                opts.clear();
+                opts.putAll(merged);
+            }
             GatewayClient client = gatewayClient(opts);
             if (client == null) {
-                err.println(args[0] + " needs --gateway (or FLINK_SQL_GATEWAY)");
+                err.println(args[0] + " needs --gateway (or FLINK_SQL_GATEWAY), or --target-name of a Flink target");
                 return 2;
             }
             io.github.rmansoor.ktra.flink.JobControl control = new io.github.rmansoor.ktra.flink.JobControl(client);

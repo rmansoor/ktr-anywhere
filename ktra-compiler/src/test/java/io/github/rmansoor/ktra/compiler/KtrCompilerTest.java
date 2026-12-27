@@ -65,7 +65,9 @@ class KtrCompilerTest {
 
     @Test
     void joinExampleKeepsLeftAndRightInputs() throws IOException {
-        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("join/join.ktr"), Map.of());
+        // A full INPUT_DIR: a relative default would give the relative-path warning tested below.
+        CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("join/join.ktr"),
+                Map.of("INPUT_DIR", EXAMPLES.resolve("join").toString()));
         assertFalse(r.hasErrors(), r.diagnostics().toString());
         Plan plan = r.plan();
         assertTrue(plan.edges().contains(new Edge("Sort customers", Edge.OUT, "Join", Edge.LEFT)));
@@ -223,6 +225,20 @@ class KtrCompilerTest {
         CompileResult r = compileXml(between);
         assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
                 && d.message().contains("BETWEEN")), r.diagnostics().toString());
+    }
+
+    @Test
+    void aParameterWithARelativeDefaultInAFilePathIsNamedInAWarning() throws IOException {
+        Path ktr = EXAMPLES.resolve("orders/orders.ktr");
+        List<Diagnostic> byDefault = KtrCompiler.compile(ktr, Map.of()).diagnostics().stream()
+                .filter(d -> d.severity() == Diagnostic.Severity.WARN).toList();
+        assertTrue(byDefault.stream().anyMatch(d -> "Orders".equals(d.node()) && d.message().contains("INPUT_DIR")
+                && d.message().contains("examples/orders") && d.message().contains("relative")), byDefault.toString());
+        // With a full path given, there is nothing to warn about.
+        CompileResult given = KtrCompiler.compile(ktr, Map.of("INPUT_DIR", "/Volumes/c/s/v/in",
+                "OUTPUT_DIR", "/Volumes/c/s/v/out"));
+        assertTrue(given.diagnostics().stream().noneMatch(d -> d.severity() == Diagnostic.Severity.WARN),
+                given.diagnostics().toString());
     }
 
     @Test

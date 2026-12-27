@@ -100,6 +100,8 @@ public final class KtrCompiler {
         private final Element root;
         private final String fallbackName;
         private final Map<String, String> parameters;
+        /** The default values of the parameters in the file, by name. */
+        private final Map<String, String> defaults = new java.util.LinkedHashMap<>();
         private final List<Diagnostic> diags = new ArrayList<>();
         private final Map<String, StepInfo> steps = new LinkedHashMap<>();
         private final CompileOptions options;
@@ -156,7 +158,44 @@ public final class KtrCompiler {
                 diags.add(Diagnostic.error(null, e.getMessage()));
                 return new CompileResult(null, diags);
             }
+            if (!isSub) {
+                warnRelativeDefaults(plan);
+            }
             return new CompileResult(plan, diags);
+        }
+
+        /**
+         * A file path that comes from a parameter that still has its default, when that default is a relative path.
+         * A cluster, a SQL warehouse or a Flink job does not read files relative to the folder of the transformation,
+         * so such a run fails with a message about the path. This names the parameter and the step.
+         */
+        private void warnRelativeDefaults(Plan plan) {
+            for (Node n : plan.nodes()) {
+                String path = switch (n) {
+                    case Node.CsvSource c -> c.path();
+                    case Node.TextSink t -> t.path();
+                    default -> null;
+                };
+                if (path == null) {
+                    continue;
+                }
+                for (Map.Entry<String, String> d : defaults.entrySet()) {
+                    String value = d.getValue().trim();
+                    boolean unchanged = !parameters.containsKey(d.getKey());
+                    if (unchanged && !value.isEmpty() && isRelative(value) && path.contains(value)) {
+                        diags.add(Diagnostic.warn(n.id(), "The path '" + path + "' comes from the parameter "
+                                + d.getKey() + ", which still has its default value '" + value + "', a relative "
+                                + "path. A cluster or warehouse does not read paths relative to this file. Give the "
+                                + "parameter a full path: -P " + d.getKey() + "=... (in Spoon: Run dialog, "
+                                + "Parameters tab)"));
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static boolean isRelative(String p) {
+            return !(p.startsWith("/") || p.contains("://") || p.matches("(?i)[a-z]:[\\\\/].*") || p.startsWith("~"));
         }
 
         /** Reads the steps and hops. Returns null when the file is not a transformation. */
@@ -182,6 +221,7 @@ public final class KtrCompiler {
                 String dflt = Xml.text(p, "default_value");
                 if (!Xml.isBlank(name) && dflt != null) {
                     values.put(name, dflt);
+                    defaults.put(name.trim(), dflt);
                 }
             }
             values.putAll(parameters);

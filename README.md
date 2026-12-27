@@ -380,6 +380,11 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 - Kettle's Group By and Merge Join expect sorted input and misbehave without it. This engine groups and joins
   correctly either way, so results can differ from a Kettle run that had unsorted input.
+- A streaming run on Flink ends when the job is submitted, and the job goes on running on the cluster. In Spoon the ktra
+  window then offers "Stop Flink job" (with an optional savepoint); on the command line use
+  `ktra stop JOBID --target-name NAME` (or `--gateway URL`). Stopping the ktra window of a batch run cancels the job.
+- A file path from a parameter that still has a relative default (such as `examples/orders`) gets a warning that names
+  the parameter. A cluster or warehouse does not read paths relative to the transformation.
 - Output is a directory of part files. On Spark each part has its own header line. Flink's CSV writer cannot write a
   header at all, so a header is left out and `ktra` warns.
 - Flink's CSV writer puts quotes around every text value that contains a space, a digit, a point or another special

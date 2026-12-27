@@ -145,19 +145,25 @@ public final class SqlBackend {
     }
 
     private static void checkPaths(Plan plan, Dialect dialect, List<Diagnostic> diags) {
-        if (dialect != Dialect.DATABRICKS) {
-            return;
-        }
         for (Node n : plan.nodes()) {
             String path = switch (n) {
                 case Node.CsvSource s -> s.path();
                 case Node.TextSink t -> t.path();
                 default -> null;
             };
-            if (path != null && !isServerlessPath(path)) {
+            if (path == null) {
+                continue;
+            }
+            boolean relative = !(path.startsWith("/") || path.contains("://"));
+            if (dialect == Dialect.DATABRICKS && !isServerlessPath(path)) {
                 diags.add(Diagnostic.warn(n.id(), "Serverless compute reads and writes Unity Catalog volumes "
                         + "(/Volumes/...) and cloud storage URIs (s3://, abfss://, gs://). '" + path
-                        + "' is neither"));
+                        + "' is neither. If the path comes from a parameter, set it to a volume path, such as "
+                        + "/Volumes/CATALOG/SCHEMA/VOLUME/folder"));
+            } else if (dialect == Dialect.FLINK && relative) {
+                diags.add(Diagnostic.warn(n.id(), "'" + path + "' is a relative path. Flink resolves it in the "
+                        + "working folder of the Flink process, not next to the transformation. Use a full path "
+                        + "on the machine where Flink runs"));
             }
         }
     }

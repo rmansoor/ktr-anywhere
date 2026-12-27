@@ -51,7 +51,7 @@ final class RunLauncher implements KtraRunExtensionPoint.Launcher {
             throw e;
         }
         String title = "ktra: " + transMeta.getName() + " on " + target.name();
-        Monitor monitor = monitorFor(title, log);
+        Monitor monitor = monitorFor(title, log, target.name());
         monitor.started(process);
         monitor.line("Running " + transMeta.getFilename() + " on " + target.label() + " target '" + target.name()
                 + "'");
@@ -127,11 +127,11 @@ final class RunLauncher implements KtraRunExtensionPoint.Launcher {
                 "--targets", Targets.file().toString(), "--params-file", paramsFile.toString());
     }
 
-    private static Monitor monitorFor(String title, LogChannelInterface log) {
+    private static Monitor monitorFor(String title, LogChannelInterface log, String targetName) {
         Spoon spoon = Spoon.getInstance();
         Display display = spoon == null ? null : spoon.getDisplay();
         if (display != null && !display.isDisposed() && Display.getCurrent() == display) {
-            return ProgressWindow.open(display, title, log);
+            return ProgressWindow.open(display, title, log, targetName);
         }
         return new Monitor() {
             @Override

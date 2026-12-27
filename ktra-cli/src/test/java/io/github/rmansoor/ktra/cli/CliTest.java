@@ -25,6 +25,25 @@ class CliTest {
     }
 
     @Test
+    void stopAndJobsTakeTheGatewayFromASavedFlinkTargetAndRefuseOtherTargets(@org.junit.jupiter.api.io.TempDir
+                                                                              java.nio.file.Path dir) {
+        String targets = dir.resolve("targets.json").toString();
+        assertEquals(0, run("target", "add", "dbx", "--kind", "databricks", "--host", "https://dbc-1.cloud.databricks.com",
+                "--warehouse", "w1", "--targets", targets).code());
+        assertEquals(0, run("target", "add", "fl", "--kind", "flink", "--gateway", "http://127.0.0.1:1",
+                "--targets", targets).code());
+        Result databricks = run("stop", "job1", "--target-name", "dbx", "--targets", targets);
+        assertEquals(2, databricks.code());
+        assertTrue(databricks.err().contains("works on Flink targets"), databricks.err());
+        Result unknown = run("jobs", "--target-name", "nope", "--targets", targets);
+        assertEquals(2, unknown.code());
+        assertTrue(unknown.err().contains("no target named 'nope'"), unknown.err());
+        // The Flink target supplies the gateway: the command gets as far as connecting (to a closed port).
+        Result flink = run("jobs", "--target-name", "fl", "--targets", targets);
+        assertTrue(!flink.err().contains("needs --gateway"), flink.err());
+    }
+
+    @Test
     void checkReportsTheStepCount() {
         Result r = run("check", ORDERS);
         assertEquals(0, r.code(), r.err());
