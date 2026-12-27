@@ -272,6 +272,7 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | Concat Fields | formatted mode (enclosing and quote doubling as Text File Output does it) and fast data dump, null text, removal of the used fields. Not trim, padding, number formats or locale symbols |
 | Table Input | a query on the warehouse (Databricks and Spark only). Needs the saved schema, see "Table Input and Output" below. Not "execute for each row" or "insert data from step" |
 | Table Output | `INSERT INTO` a table, `INSERT OVERWRITE` with "truncate". Fields go in by name, or as mapped with "specify database fields". Not partitioning, table name from a field, ignore errors or return keys |
+| Insert/Update | a Delta `MERGE` (Databricks and Spark only): a found key gets the "update" fields, another row is inserted with all fields; "don't perform any updates" inserts only. Keys with `=` or `= ~NULL`. A NULL key is inserted, as in Kettle. Rows with the same key stop the run with the step named, because Kettle applies them one after another (examples/upsert, compared with the table PDI 10.1 left on Databricks). No rows are passed on after it |
 | Kafka Consumer Input | Flink streaming only. Direct broker address, one or more topics, key and message as text or integer, topic, partition, offset and timestamp. The sub-transformation is read and becomes part of the plan. See "Kafka" below |
 | Kafka Producer Output | Flink only. Sends a message field, with an optional key. No rows are passed on after it |
 | Dummy | passes rows on |

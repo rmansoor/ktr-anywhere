@@ -185,6 +185,40 @@ final class SparkFlavor implements Flavor {
                 + "SELECT " + select + " FROM " + Sql.q(input);
     }
 
+    /**
+     * Insert/Update as one Delta MERGE, which leaves the table as Kettle's row-by-row lookups do when each key comes
+     * once: a found key gets the update values, another row is inserted with all values. A NULL key never matches,
+     * so its row is inserted, as Kettle's lookup with = finds nothing. Kettle applies rows with the same key one after
+     * another; MERGE cannot, so such a run fails with the step named instead of giving another result.
+     */
+    @Override
+    public String upsertStatement(Node.UpsertSink sink, String ctes, String input) {
+        List<String> keys = sink.keys().stream().map(k -> "s." + Sql.q(k.stream())).toList();
+        java.util.LinkedHashSet<String> needed = new java.util.LinkedHashSet<>();
+        sink.keys().forEach(k -> needed.add("s." + Sql.q(k.stream())));
+        sink.values().forEach(v -> needed.add("s." + Sql.q(v.stream())));
+        String allKeys = keys.stream().map(k -> k + " IS NOT NULL").collect(Collectors.joining(" AND "));
+        String check = "CASE WHEN " + allKeys + " AND COUNT(*) OVER (PARTITION BY " + String.join(", ", keys)
+                + ") > 1 THEN raise_error(" + str(sink.id() + ": Insert/Update got more than one row with the same "
+                + "key. Kettle applies them one after another; ktra does not. Remove the duplicates first, for example "
+                + "with Unique Rows") + ") END";
+        String source = "(" + (ctes.isEmpty() ? "" : "WITH " + ctes + "\n") + "SELECT " + String.join(", ", needed)
+                + ", " + check + " AS `__ktra_check` FROM " + Sql.q(input) + " s) AS s";
+        String on = sink.keys().stream().map(k -> "t." + Sql.q(k.column()) + (k.nullSafe() ? " <=> " : " = ")
+                + "s." + Sql.q(k.stream())).collect(Collectors.joining(" AND "));
+        StringBuilder sql = new StringBuilder("MERGE INTO " + tableName(sink.table()) + " AS t\nUSING " + source
+                + "\nON " + on + " AND s.`__ktra_check` IS NULL");
+        List<Node.UpsertValue> updates = sink.values().stream().filter(Node.UpsertValue::update).toList();
+        if (!sink.updateBypassed() && !updates.isEmpty()) {
+            sql.append("\nWHEN MATCHED THEN UPDATE SET ").append(updates.stream()
+                    .map(v -> "t." + Sql.q(v.column()) + " = s." + Sql.q(v.stream())).collect(Collectors.joining(", ")));
+        }
+        sql.append("\nWHEN NOT MATCHED THEN INSERT (").append(sink.values().stream().map(v -> Sql.q(v.column()))
+                .collect(Collectors.joining(", "))).append(") VALUES (").append(sink.values().stream()
+                .map(v -> "s." + Sql.q(v.stream())).collect(Collectors.joining(", "))).append(")");
+        return sql.toString();
+    }
+
     /** A dotted table name with each part quoted. The parts were checked by the compiler. */
     static String tableName(String dotted) {
         return java.util.Arrays.stream(dotted.split("\\.")).map(Sql::q).collect(Collectors.joining("."));

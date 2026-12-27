@@ -94,6 +94,9 @@ interface Flavor {
     /** The statement that inserts the rows of {@code input} into a table. */
     String tableSinkStatement(Node.TableSink sink, String ctes, String input, List<Field> inSchema);
 
+    /** The statement that inserts or updates the rows of {@code input} in a table (Insert/Update). */
+    String upsertStatement(Node.UpsertSink sink, String ctes, String input);
+
     /**
      * The statement that writes a sink.
      *

@@ -180,6 +180,38 @@ class ExamplesParityTest {
         }
     }
 
+    /**
+     * Insert/Update as a Delta MERGE. The expected table is what PDI 10.1's Insert/Update left in a Databricks table
+     * with the same start rows and changes (through JDBC, row by row).
+     */
+    @Test
+    void insertUpdateLeavesTheTableAsKettleDoes() throws IOException {
+        spark.sql("DROP TABLE IF EXISTS default.ktra_upsert");
+        spark.sql("CREATE TABLE default.ktra_upsert (id BIGINT, name STRING, qty BIGINT, note STRING) USING delta");
+        spark.sql("INSERT INTO default.ktra_upsert VALUES (1,'a',10,'keep'),(2,'b',20,'keep'),(3,'c',30,'keep')");
+        run("upsert", "upsert.ktr");
+        List<String> exp = Files.readAllLines(EXAMPLES.resolve("upsert").resolve("kettle").resolve("table.txt"));
+        assertEquals(exp.subList(1, exp.size()).stream().sorted().toList(), spark.rows("SELECT coalesce(cast(id AS STRING), 'NULL'), name, "
+                + "cast(qty AS STRING), note FROM default.ktra_upsert ORDER BY id NULLS FIRST"));
+    }
+
+    /** Kettle applies rows with the same key one after another; a MERGE cannot, so the run stops with the step named. */
+    @Test
+    void insertUpdateWithARepeatedKeyStopsWithTheStepNamed(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws IOException {
+        spark.sql("DROP TABLE IF EXISTS default.ktra_upsert");
+        spark.sql("CREATE TABLE default.ktra_upsert (id BIGINT, name STRING, qty BIGINT, note STRING) USING delta");
+        Files.writeString(dir.resolve("changes.csv"), "id,name,qty,note\n7,x,1,a\n7,y,2,b\n");
+        Path ktr = dir.resolve("upsert.ktr");
+        Files.copy(EXAMPLES.resolve("upsert").resolve("upsert.ktr"), ktr);
+        SqlProgram program = SqlBackend.lower(KtrCompiler.compile(ktr, Map.of("INPUT_DIR", dir.toString()))
+                .planOrThrow(), Dialect.SPARK);
+        Exception e = org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () -> spark.run(program));
+        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(e.getMessage()).contains("Upsert: Insert/Update "
+                + "got more than one row with the same key"), String.valueOf(e.getMessage()));
+        assertEquals(List.of(), spark.rows("SELECT id FROM default.ktra_upsert"));
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

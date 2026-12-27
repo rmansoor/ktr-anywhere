@@ -32,6 +32,13 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- Delta for the MERGE that Insert/Update becomes, as on Databricks. -->
+      <groupId>io.delta</groupId>
+      <artifactId>delta-spark_2.13</artifactId>
+      <version>4.0.1</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
     </dependency>

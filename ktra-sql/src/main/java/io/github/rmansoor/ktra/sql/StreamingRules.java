@@ -52,6 +52,7 @@ public final class StreamingRules {
                         + "arrive, which a stream spread over parallel tasks does not keep. Not supported in streaming "
                         + "mode"));
                 case Node.TableSink t -> out.add(Diagnostic.error(n.id(), "Table Output is not supported on Flink"));
+                case Node.UpsertSink u -> out.add(Diagnostic.error(n.id(), "Insert/Update is not supported on Flink"));
                 case Node.KafkaSource k -> out.add(Diagnostic.info(n.id(), "Reads " + k.topics() + " as group '"
                         + k.groupId() + "'. Offsets are committed when a checkpoint completes, so after a restart a "
                         + "message can be read twice (at least once)"));

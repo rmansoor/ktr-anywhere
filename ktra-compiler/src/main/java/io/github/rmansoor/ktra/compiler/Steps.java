@@ -32,6 +32,7 @@ final class Steps {
                 case "KafkaProducerOutput" -> KafkaSteps.producer(ctx, s);
                 case "TableInput" -> TableSteps.tableInput(ctx, s);
                 case "TableOutput" -> TableSteps.tableOutput(ctx, s);
+                case "InsertUpdate" -> TableSteps.insertUpdate(ctx, s);
                 case "TextFileInput" -> IoSteps.textFileInput(ctx, s);
                 case "Dummy" -> MoreSteps.dummy(ctx, s);
                 case "Constant" -> MoreSteps.constant(ctx, s);

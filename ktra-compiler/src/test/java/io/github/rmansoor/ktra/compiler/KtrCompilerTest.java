@@ -209,6 +209,23 @@ class KtrCompilerTest {
     }
 
     @Test
+    void insertUpdateReadsKeysAndValuesAndRefusesOtherComparisons() throws IOException {
+        Path ktr = EXAMPLES.resolve("upsert/upsert.ktr");
+        CompileResult ok = KtrCompiler.compile(ktr, Map.of("SCHEMA", "main.sales"));
+        assertFalse(ok.hasErrors(), ok.diagnostics().toString());
+        Node.UpsertSink u = (Node.UpsertSink) ok.plan().node("Upsert");
+        assertEquals("main.sales.ktra_upsert", u.table());
+        assertEquals(List.of(new Node.UpsertKey("id", "id", false)), u.keys());
+        assertEquals(List.of(new Node.UpsertValue("id", "id", false), new Node.UpsertValue("name", "name", true),
+                new Node.UpsertValue("qty", "qty", true), new Node.UpsertValue("note", "note", false)), u.values());
+        String between = java.nio.file.Files.readString(ktr).replace("<condition>=</condition>",
+                "<condition>BETWEEN</condition>");
+        CompileResult r = compileXml(between);
+        assertTrue(r.diagnostics().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
+                && d.message().contains("BETWEEN")), r.diagnostics().toString());
+    }
+
+    @Test
     void groupByWithoutSortedInputWarns() {
         String xml = """
                 <transformation>

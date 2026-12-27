@@ -434,6 +434,11 @@ final class FlinkFlavor implements Flavor {
     }
 
     @Override
+    public String upsertStatement(Node.UpsertSink sink, String ctes, String input) {
+        throw new io.github.rmansoor.ktra.ir.PlanException(sink.id() + ": Insert/Update is not supported on Flink");
+    }
+
+    @Override
     public String tableSinkStatement(Node.TableSink sink, String ctes, String input, List<Field> inSchema) {
         throw new io.github.rmansoor.ktra.ir.PlanException("Table Output is not supported on Flink yet");
     }

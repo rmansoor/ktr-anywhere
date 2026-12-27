@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <info>
+    <name>upsert</name>
+    <description>Insert/Update: changes from a file into a table. A found key gets name and qty; a new key is inserted with all fields. The table starts as (1,a,10,keep), (2,b,20,keep), (3,c,30,keep).</description>
+    <parameters>
+      <parameter><name>INPUT_DIR</name><default_value>examples/upsert</default_value></parameter>
+      <parameter><name>SCHEMA</name><default_value>default</default_value></parameter>
+    </parameters>
+  </info>
+  <connection>
+    <name>databricks</name>
+    <server>dbc-example.cloud.databricks.com</server>
+    <type>DATABRICKS</type>
+    <access>Native</access>
+    <database>default</database>
+    <port>443</port>
+    <username>token</username>
+    <password>Encrypted </password>
+  </connection>
+  <order>
+    <hop><from>Changes</from><to>Upsert</to><enabled>Y</enabled></hop>
+  </order>
+  <step>
+    <name>Changes</name>
+    <type>CsvInput</type>
+    <copies>1</copies>
+    <filename>${INPUT_DIR}/changes.csv</filename>
+    <separator>,</separator>
+    <enclosure>"</enclosure>
+    <header>Y</header>
+    <fields>
+      <field><name>id</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>name</name><type>String</type><trim_type>none</trim_type></field>
+      <field><name>qty</name><type>Integer</type><trim_type>none</trim_type></field>
+      <field><name>note</name><type>String</type><trim_type>none</trim_type></field>
+    </fields>
+    <buffer_size>50000</buffer_size>
+    <lazy_conversion>N</lazy_conversion>
+    <newline_possible>N</newline_possible>
+    <format>mixed</format>
+    <GUI><xloc>96</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+  <step>
+    <name>Upsert</name>
+    <type>InsertUpdate</type>
+    <copies>1</copies>
+    <connection>databricks</connection>
+    <commit>100</commit>
+    <update_bypassed>N</update_bypassed>
+    <lookup>
+      <schema>${SCHEMA}</schema>
+      <table>ktra_upsert</table>
+      <key><name>id</name><field>id</field><condition>=</condition><name2/></key>
+      <value><name>id</name><rename>id</rename><update>N</update></value>
+      <value><name>name</name><rename>name</rename><update>Y</update></value>
+      <value><name>qty</name><rename>qty</rename><update>Y</update></value>
+      <value><name>note</name><rename>note</rename><update>N</update></value>
+    </lookup>
+    <GUI><xloc>288</xloc><yloc>96</yloc><draw>Y</draw></GUI>
+  </step>
+</transformation>

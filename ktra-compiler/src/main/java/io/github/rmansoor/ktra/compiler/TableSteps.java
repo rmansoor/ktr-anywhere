@@ -173,4 +173,47 @@ final class TableSteps {
         }
         return ok ? new Node.TableSink(s.name(), full, Xml.yes(el, "truncate"), cols) : null;
     }
+
+    /**
+     * Insert/Update: keys with = or = ~NULL, and values with their update flag. Kettle's key field names the stream
+     * field and its "field" the table column; a value's name is the table column and its "rename" the stream field.
+     */
+    static Node insertUpdate(Ctx c, KtrCompiler.StepInfo s) {
+        Element el = s.el();
+        boolean ok = connectionOk(c, s);
+        Element lookup = Xml.child(el, "lookup");
+        String schema = c.text(lookup, "schema", "").trim();
+        String table = c.text(lookup, "table", "").trim();
+        String full = schema.isEmpty() ? table : schema + "." + table;
+        if (table.isEmpty() || !TABLE_NAME.matcher(full).matches()) {
+            c.error(s.name(), "The table name '" + full + "' is not valid. Use up to three parts, such as "
+                    + "catalog.schema.table, with letters, digits, _, $ and - only");
+            ok = false;
+        }
+        List<Node.UpsertKey> keys = new ArrayList<>();
+        for (Element k : Xml.children(lookup, "key")) {
+            String stream = Xml.text(k, "name", "").trim();
+            String column = Xml.text(k, "field", "").trim();
+            String cond = Xml.text(k, "condition", "=").trim();
+            if (!cond.equals("=") && !cond.equals("= ~NULL")) {
+                c.error(s.name(), "Key '" + column + "': the comparison '" + cond + "' is not supported. Use = or "
+                        + "= ~NULL");
+                ok = false;
+                continue;
+            }
+            keys.add(new Node.UpsertKey(column, stream, cond.equals("= ~NULL")));
+        }
+        List<Node.UpsertValue> values = new ArrayList<>();
+        for (Element v : Xml.children(lookup, "value")) {
+            String column = Xml.text(v, "name", "").trim();
+            String stream = Xml.text(v, "rename", "").trim();
+            values.add(new Node.UpsertValue(column, stream.isEmpty() ? column : stream, !Xml.isBlank(Xml.text(v,
+                    "update")) ? Xml.yes(v, "update") : true));
+        }
+        if (keys.isEmpty() || values.isEmpty()) {
+            c.error(s.name(), "Insert/Update needs at least one key and one update field");
+            ok = false;
+        }
+        return ok ? new Node.UpsertSink(s.name(), full, keys, values, Xml.yes(el, "update_bypassed")) : null;
+    }
 }

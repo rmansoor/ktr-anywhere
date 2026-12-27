@@ -87,6 +87,15 @@ public final class SchemaInference {
                 }
                 return in;
             }
+            case Node.UpsertSink u -> {
+                List<Field> in = input(plan, node, Edge.IN, done);
+                if (u.keys().isEmpty() || u.values().isEmpty()) {
+                    throw new PlanException(node.id() + ": Insert/Update needs at least one key and one value");
+                }
+                u.keys().forEach(k -> find(in, k.stream(), node.id()));
+                u.values().forEach(v -> find(in, v.stream(), node.id()));
+                return in;
+            }
             case Node.TableSink t -> {
                 List<Field> in = input(plan, node, Edge.IN, done);
                 for (Node.ColumnMapping m : t.columns()) {

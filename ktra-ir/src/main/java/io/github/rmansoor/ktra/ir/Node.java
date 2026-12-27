@@ -35,14 +35,15 @@ import java.util.TreeMap;
         @JsonSubTypes.Type(Node.KafkaSink.class),
         @JsonSubTypes.Type(Node.TextSink.class),
         @JsonSubTypes.Type(Node.RowGenerator.class),
-        @JsonSubTypes.Type(Node.Sequence.class)
+        @JsonSubTypes.Type(Node.Sequence.class),
+        @JsonSubTypes.Type(Node.UpsertSink.class)
 })
 public sealed interface Node {
 
     String id();
 
     /** A node that ends a data flow by writing it somewhere. */
-    sealed interface Sink extends Node permits TextSink, TableSink, KafkaSink {
+    sealed interface Sink extends Node permits TextSink, TableSink, KafkaSink, UpsertSink {
     }
 
     enum Trim { NONE, LEFT, RIGHT, BOTH }
@@ -543,6 +544,37 @@ public sealed interface Node {
         public ColumnMapping {
             Objects.requireNonNull(column, "column");
             Objects.requireNonNull(stream, "stream");
+        }
+    }
+
+    /** A key of Insert/Update: the table column and the stream field. {@code nullSafe} is Kettle's "= ~NULL". */
+    record UpsertKey(String column, String stream, boolean nullSafe) {
+        public UpsertKey {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(stream, "stream");
+        }
+    }
+
+    /** A value of Insert/Update: the table column, the stream field, and whether a found row gets it. */
+    record UpsertValue(String column, String stream, boolean update) {
+        public UpsertValue {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(stream, "stream");
+        }
+    }
+
+    /**
+     * Kettle Insert/Update: a row whose keys are found in the table gets its update values; another row is inserted
+     * with all values. With {@code updateBypassed} found rows are left as they are.
+     */
+    @JsonTypeName("upsertSink")
+    record UpsertSink(String id, String table, List<UpsertKey> keys, List<UpsertValue> values, boolean updateBypassed)
+            implements Sink {
+        public UpsertSink {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(table, "table");
+            keys = List.copyOf(keys);
+            values = List.copyOf(values);
         }
     }
 

@@ -97,6 +97,13 @@ public final class SqlBackend {
                     }
                     yield flavor.tableSinkStatement(table, withClause, lowering.ref(in), inSchema);
                 }
+                case Node.UpsertSink upsert -> {
+                    if (!flavor.supportsTables()) {
+                        throw new io.github.rmansoor.ktra.ir.PlanException(sink.id()
+                                + ": Insert/Update needs the Spark SQL or Databricks dialect");
+                    }
+                    yield flavor.upsertStatement(upsert, withClause, lowering.ref(in));
+                }
             };
             statements.add(new SqlProgram.SinkStatement(sink.id(), sql));
         }
