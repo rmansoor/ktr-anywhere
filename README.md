@@ -228,6 +228,12 @@ Targets live in `ktra-targets.json` in the Kettle directory (`$KETTLE_HOME/.kett
 
 ## How it works
 
+![Architecture](docs/images/architecture.png)
+
+More pictures: [a run from Spoon](docs/images/spoon-run.png), [how results are checked against Kettle](docs/images/parity.png),
+[streaming on Flink](docs/images/streaming.png). They are drawn by `scripts/diagrams/Diagrams.java`
+(`java -Djava.awt.headless=true scripts/diagrams/Diagrams.java docs/images`).
+
 ```mermaid
 flowchart LR
   KTR[".ktr file"] --> C["ktra-compiler<br/>parse, check, report"]
@@ -382,8 +388,8 @@ Kettle is not SQL. These differences are handled on purpose and are covered by t
 
 1. Streaming, next: sliding and session windows, a Kubernetes operator
    submitter, a restart test with more than one parallel task and on object storage.
-2. More steps: Add Sequence, Row Generator, Insert/Update and Merge-style output (Delta `MERGE`).
-3. Delta table input and output.
+2. More steps: Stream Lookup, Database Lookup, JSON and Excel input.
+3. Delta table input and output beyond SQL queries.
 
 ## Layout
 
