@@ -132,15 +132,26 @@ You should see `ktra-spoon-0.1.0-SNAPSHOT.jar` and `cli/ktra.bin`. It has to be 
 
 ## 9. Optional: compare with real Kettle
 
+Real Kettle output for every example is already in `examples/*/kettle`, and the build compares ktra with it. To
+make those files again with your own PDI:
+
 ```
-scripts/kettle-goldens.sh $PDI
+JAVA_HOME=/path/to/java17 scripts/kettle-goldens.sh $PDI
 git diff --stat examples
 mvn -B -pl ktra-parity,ktra-parity-flink -am test
 ```
 
-This runs five examples with Pan and stores Kettle's output in `examples/*/kettle`. The parity tests then compare
-ktra's output with Kettle's, not with the hand-written files. Differences are likely, for example in how dates are
-written. Send me the `git diff` and the test failures.
+`git diff` should show no change, and the tests should pass. Send me any difference.
+
+Newer examples to try on Databricks (upload the input file to `$VOL/...` first, as in step 4):
+
+| Example | What to look at |
+|---|---|
+| `examples/lines/lines.ktr` | CSV with empty, short and quoted lines: same rows as `examples/lines/kettle/lines.txt` |
+| `examples/select/select.ktr` | Select Values type changes: same text as `examples/select/kettle/select_meta.txt` |
+| `examples/sequence/sequence_file.ktr` | Add Sequence in file order: same as `examples/sequence/kettle/numbered.txt` |
+| `examples/upsert/upsert.ktr` | Insert/Update: create `ktra_upsert` with the start rows in the file's description, run with `-P SCHEMA=your_catalog.your_schema`, compare with `examples/upsert/kettle/table.txt` |
+| `examples/types/types.ktr` | Table Input types: run `ktra schema` first; strings come out padded to 255 as in Kettle |
 
 ## 10. Clean up
 
