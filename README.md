@@ -252,7 +252,7 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 |---|---|
 | CSV File Input | text, integer, number, big number, boolean, date columns. Empty cell is NULL, as in Kettle |
 | Text File Input | one delimited file with at most one header line. Not fixed width, file masks, filters, row number or file name fields |
-| Filter Rows | all comparisons with Kettle NULL rules, AND/OR/NOT/XOR, regex, like, contains, starts/ends with, in list, is null; true and false outputs |
+| Filter Rows | all comparisons with Kettle NULL rules, AND/OR/NOT/XOR, regex, like, contains, starts/ends with, in list, is null; true and false outputs. With no targets set, the rows that match go to the next steps, as in Kettle |
 | Select Values | select, rename, remove, "include unspecified fields", length and precision on the Select tab. Meta-data tab: rename, length, precision, mask; text to Integer, Number, BigNumber (mask of 0 # , . and a - negative part) or Date; Integer, Number, BigNumber or Date to text (examples/select, compared with Pan). Other conversions, symbols, encodings, locales and storage types are refused by name. A Number or BigNumber read from a text file and made text with a mask keeps up to 50 decimals in Kettle; on Flink that needs the ktra Flink functions |
 | Calculator | add, subtract, multiply, divide, constant, copy, abs, year, month, day of month, day of year, add days |
 | Sort Rows | ascending and descending, case sensitive or not. Not "unique rows" |
@@ -263,6 +263,8 @@ instead of a wrong result. See `docs/design.md` for the rules and the trade-offs
 | String Operations | trim and lower or upper case. Not padding, init cap, XML, digits or special characters |
 | Replace in String | plain text or regular expression, case sensitive, in place or into a new field |
 | Add Constants | text, integer, number, big number, boolean |
+| Generate Rows | a number of rows with constant fields (text, integer, number, big number, boolean), as Add Constants. Not never-ending. Spark reads `range(n)`, Flink the built-in datagen connector |
+| Add Sequence | Kettle's counter: start, increment (also negative), maximum, after which it starts again (examples/sequence, compared with Pan). Rows are numbered in the order Kettle sees them: the sort order after Sort Rows; on Spark and Databricks also the order of the file, through steps that keep it; after Generate Rows any order (the rows are the same). Otherwise the step is refused, and on a stream. Not a database sequence; a shared counter name is ignored. Rows with the same sort key may be numbered in another order than Kettle's |
 | Append Streams | the head rows, then the tail rows. Both inputs need the same fields |
 | Switch / Case | string and integer case values, several cases to one target, a NULL case, a default. Not "contains" |
 | Unique Rows | whole-row comparison, with an optional count field. Not "compare some fields" or "redirect duplicates" |

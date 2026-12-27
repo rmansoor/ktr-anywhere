@@ -48,6 +48,9 @@ public final class StreamingRules {
                 case Node.CsvSource c -> out.add(Diagnostic.info(n.id(), "The file name '" + c.path() + "' is the "
                         + "directory that is watched. Each new file is read once, from its first line"));
                 case Node.TableSource t -> out.add(Diagnostic.error(n.id(), "Table Input is not supported on Flink"));
+                case Node.Sequence q -> out.add(Diagnostic.error(n.id(), "Add Sequence numbers rows in the order they "
+                        + "arrive, which a stream spread over parallel tasks does not keep. Not supported in streaming "
+                        + "mode"));
                 case Node.TableSink t -> out.add(Diagnostic.error(n.id(), "Table Output is not supported on Flink"));
                 case Node.KafkaSource k -> out.add(Diagnostic.info(n.id(), "Reads " + k.topics() + " as group '"
                         + k.groupId() + "'. Offsets are committed when a checkpoint completes, so after a restart a "

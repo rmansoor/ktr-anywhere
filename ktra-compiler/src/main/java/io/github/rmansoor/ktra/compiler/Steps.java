@@ -35,6 +35,8 @@ final class Steps {
                 case "TextFileInput" -> IoSteps.textFileInput(ctx, s);
                 case "Dummy" -> MoreSteps.dummy(ctx, s);
                 case "Constant" -> MoreSteps.constant(ctx, s);
+                case "RowGenerator" -> MoreSteps.rowGenerator(ctx, s);
+                case "Sequence" -> MoreSteps.sequence(ctx, s);
                 case "IfNull" -> MoreSteps.ifNull(ctx, s);
                 case "ValueMapper" -> MoreSteps.valueMapper(ctx, s);
                 case "StringOperations" -> MoreSteps.stringOperations(ctx, s);

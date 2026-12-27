@@ -166,6 +166,20 @@ class ExamplesParityTest {
                 act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList());
     }
 
+    /** Generate Rows and Add Sequence (after Sort Rows, and in the order of the file), as PDI 10.1 numbers. */
+    @Test
+    void generatedRowsAndSequencesMatchKettle() throws IOException {
+        run("sequence", "sequence.ktr");
+        run("sequence", "sequence_file.ktr");
+        for (String name : List.of("generated", "sorted", "numbered")) {
+            List<String> exp = LocalSpark.rawLines(EXAMPLES.resolve("sequence").resolve("kettle").resolve(name + ".txt"));
+            List<String> act = LocalSpark.readRawLines(OUT.resolve("sequence").resolve(name));
+            assertEquals(exp.get(0), act.get(0), name + ": the header");
+            assertEquals(exp.stream().skip(1).sorted().toList(),
+                    act.stream().filter(l -> !l.equals(exp.get(0))).sorted().toList(), name);
+        }
+    }
+
     @Test
     void tableInputAndOutputReadAndWriteTables() throws IOException {
         spark.sql("DROP TABLE IF EXISTS default.ktra_orders");

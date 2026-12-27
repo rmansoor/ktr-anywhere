@@ -251,6 +251,19 @@ final class FlinkFlavor implements Flavor {
                 : "CAST(TO_DATE(" + text + ", " + str(javaPattern) + ") AS TIMESTAMP(3))";
     }
 
+    /** Flink's built-in datagen connector, with a bounded sequence so that it ends after {@code rows} rows. */
+    @Override
+    public String rowsFrom(String name, long rows, List<String> setup) {
+        if (rows == 0) {
+            return "(SELECT 1 AS `n` WHERE FALSE) AS " + Sql.q("rows_" + name);
+        }
+        String table = Sql.q("rows_" + name);
+        setup.add("CREATE TEMPORARY TABLE " + table + " (`n` BIGINT) WITH ('connector' = 'datagen', "
+                + "'number-of-rows' = '" + rows + "', 'fields.n.kind' = 'sequence', 'fields.n.start' = '1', "
+                + "'fields.n.end' = '" + rows + "')");
+        return table;
+    }
+
     @Override
     public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
         // Flink's CSV reader fails on an empty line ("Row length mismatch"), and on a short one, where Kettle skips

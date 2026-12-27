@@ -106,6 +106,20 @@ final class SparkFlavor implements Flavor {
     }
 
     @Override
+    public String rowsFrom(String name, long rows, List<String> setup) {
+        return "(SELECT id AS `n` FROM range(" + rows + ")) AS " + Sql.q("rows_" + name);
+    }
+
+    /**
+     * Within a partition the id follows the rows; partitions of one file are numbered in the order of their offsets.
+     * So it follows the lines of one file, as long as no step before it moves rows between partitions.
+     */
+    @Override
+    public String fileOrder() {
+        return "monotonically_increasing_id()";
+    }
+
+    @Override
     public String csvFrom(Node.CsvSource s, String viewName, List<String> setup) {
         // Each line is read whole, as one column: the CSV reader splits lines, skips empty ones and the header, but
         // with a separator no text has and no quoting. The fields are then split in SQL as Kettle's CSV Input splits

@@ -33,7 +33,9 @@ import java.util.TreeMap;
         @JsonSubTypes.Type(Node.TableSink.class),
         @JsonSubTypes.Type(Node.KafkaSource.class),
         @JsonSubTypes.Type(Node.KafkaSink.class),
-        @JsonSubTypes.Type(Node.TextSink.class)
+        @JsonSubTypes.Type(Node.TextSink.class),
+        @JsonSubTypes.Type(Node.RowGenerator.class),
+        @JsonSubTypes.Type(Node.Sequence.class)
 })
 public sealed interface Node {
 
@@ -120,6 +122,42 @@ public sealed interface Node {
             Objects.requireNonNull(path, "path");
             delimiter = delimiter == null || delimiter.isEmpty() ? "," : delimiter;
             fields = List.copyOf(fields);
+        }
+    }
+
+    /**
+     * Row Generator: {@code rows} rows, each with the same constant fields (Kettle's Generate Rows, not never-ending).
+     * The fields are literals with the length, precision and mask of their row, as in Add Constants.
+     */
+    @JsonTypeName("rowGenerator")
+    record RowGenerator(String id, long rows, List<Calc> fields) implements Node {
+        public RowGenerator {
+            Objects.requireNonNull(id, "id");
+            fields = List.copyOf(fields);
+            if (rows < 0) {
+                throw new PlanException(id + ": the row count is negative");
+            }
+        }
+    }
+
+    /**
+     * Add Sequence with Kettle's counter: {@code start}, then {@code increment} added per row in the order rows arrive;
+     * past {@code max} (above it for a positive increment, below it for a negative one) it starts again.
+     */
+    @JsonTypeName("sequence")
+    record Sequence(String id, String field, long start, long increment, long max) implements Node {
+        public Sequence {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(field, "field");
+            if (increment == 0) {
+                throw new PlanException(id + ": the increment is 0");
+            }
+        }
+
+        /** How many values come before the counter starts again (at least 1). */
+        public long cycle() {
+            long steps = Math.floorDiv(max - start, increment);
+            return Math.max(1, steps + 1);
         }
     }
 

@@ -371,6 +371,10 @@ public final class KtrCompiler {
                     String falseTo = Xml.text(fromInfo.el(), "send_false_to", "").trim();
                     boolean isTrue = h.to().equals(trueTo);
                     boolean isFalse = h.to().equals(falseTo);
+                    if (trueTo.isEmpty() && falseTo.isEmpty()) {
+                        // No targets: Kettle sends the rows that match to the next steps and drops the others.
+                        isTrue = true;
+                    }
                     if (isTrue == isFalse) {
                         diags.add(Diagnostic.error(h.from(), "The hop to '" + h.to() + "' must be the 'send true' or "
                                 + "'send false' target of the filter, and not both"));

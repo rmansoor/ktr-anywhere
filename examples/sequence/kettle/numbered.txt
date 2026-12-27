@@ -1,0 +1,7 @@
+name|score|first|second
+delta|4|1|100
+alpha|9|2|110
+charlie|7|3|120
+bravo|3|4|130
+foxtrot|8|1|140
+golf|2|2|150

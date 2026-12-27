@@ -1,0 +1,8 @@
+name|score|down
+alpha|9|10
+bravo|3|7
+charlie|7|4
+delta|4|10
+echo|1|7
+foxtrot|8|4
+golf|2|10

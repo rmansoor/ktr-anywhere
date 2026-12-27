@@ -25,6 +25,65 @@ final class MoreSteps {
     }
 
     static Node constant(Ctx c, KtrCompiler.StepInfo s) {
+        List<Node.Calc> calcs = constantFields(c, s);
+        return calcs == null ? null : new Node.Calculator(s.name(), calcs);
+    }
+
+    /**
+     * Row Generator ("Generate Rows"): a number of rows with constant fields, read as Add Constants reads its
+     * fields. Never-ending generation is refused.
+     */
+    static Node rowGenerator(Ctx c, KtrCompiler.StepInfo s) {
+        if (Xml.yes(s.el(), "never_ending")) {
+            c.error(s.name(), "Never-ending row generation is not supported yet");
+            return null;
+        }
+        long rows;
+        try {
+            rows = Long.parseLong(c.text(s.el(), "limit", "10").trim());
+        } catch (NumberFormatException e) {
+            c.error(s.name(), "The row limit is not a number");
+            return null;
+        }
+        if (rows < 0) {
+            c.error(s.name(), "The row limit is negative");
+            return null;
+        }
+        List<Node.Calc> calcs = constantFields(c, s);
+        return calcs == null ? null : new Node.RowGenerator(s.name(), rows, calcs);
+    }
+
+    /** Add Sequence with Kettle's counter. A database sequence is refused. */
+    static Node sequence(Ctx c, KtrCompiler.StepInfo s) {
+        if (Xml.yes(s.el(), "use_database")) {
+            c.error(s.name(), "A database sequence is not supported; use the counter");
+            return null;
+        }
+        if (!Xml.isBlank(Xml.text(s.el(), "counter_name"))) {
+            c.warn(s.name(), "The counter name is ignored: each Add Sequence step counts on its own, where Kettle "
+                    + "shares a named counter between steps");
+        }
+        String field = c.text(s.el(), "valuename", "").trim();
+        if (field.isEmpty()) {
+            c.error(s.name(), "The step has no value name");
+            return null;
+        }
+        try {
+            long start = Long.parseLong(c.text(s.el(), "start_at", "1").trim());
+            long increment = Long.parseLong(c.text(s.el(), "increment_by", "1").trim());
+            long max = Long.parseLong(c.text(s.el(), "max_value", "999999999").trim());
+            if (increment == 0) {
+                c.error(s.name(), "The increment is 0");
+                return null;
+            }
+            return new Node.Sequence(s.name(), field, start, increment, max);
+        } catch (NumberFormatException e) {
+            c.error(s.name(), "Start, increment and maximum must be whole numbers");
+            return null;
+        }
+    }
+
+    private static List<Node.Calc> constantFields(Ctx c, KtrCompiler.StepInfo s) {
         List<Node.Calc> calcs = new ArrayList<>();
         boolean ok = true;
         for (Element f : Xml.children(Xml.child(s.el(), "fields"), "field")) {
@@ -64,7 +123,7 @@ final class MoreSteps {
                     IoSteps.intOrNull(Xml.text(f, "length")), IoSteps.intOrNull(Xml.text(f, "precision")),
                     type == DataType.STRING || type == DataType.BOOLEAN ? null : c.text(f, "format")));
         }
-        return ok ? new Node.Calculator(s.name(), calcs) : null;
+        return ok ? calcs : null;
     }
 
     private static boolean validConstant(DataType type, String text) {

@@ -127,6 +127,20 @@ final class Lowering {
             case Node.Calculator c -> {
                 return calculator(c, name);
             }
+            case Node.RowGenerator g -> {
+                List<String> select = new ArrayList<>();
+                for (Node.Calc calc : g.fields()) {
+                    // Tied to the row (n is never NULL), so that the planner does not fold it to a constant,
+                    // which Flink refuses to order by.
+                    select.add("CAST(CASE WHEN `n` IS NOT NULL THEN " + new ExprSql(List.of(), g.id(), flavor)
+                            .sql(calc.expr()) + " END AS " + flavor.type(calc.type()) + ") AS " + Sql.q(calc.field()));
+                }
+                return List.of(new Cte(name, "SELECT " + String.join(", ", select) + " FROM "
+                        + flavor.rowsFrom(name, g.rows(), setup)));
+            }
+            case Node.Sequence q -> {
+                return sequence(q, name);
+            }
             case Node.Sort s -> {
                 return List.of(new Cte(name, "SELECT " + cols(inSchema(n, Edge.IN)) + " FROM " + in(n, Edge.IN)));
             }
@@ -263,6 +277,84 @@ final class Lowering {
         List<Field> fin = schemas.get(c.id());
         out.add(new Cte(name, "SELECT " + cols(fin) + " FROM " + prev));
         return out;
+    }
+
+    /**
+     * Add Sequence: the row number, in the order Kettle would see the rows, mapped onto the counter's cycle. The
+     * order is the known sort order; else, on an engine with {@link Flavor#fileOrder}, the order in the file when
+     * only row-by-row steps come before; else, after a Row Generator, any order (the rows are the same). Otherwise
+     * the order is not known, and the step is refused.
+     */
+    private List<Cte> sequence(Node.Sequence q, String name) {
+        List<Field> in = inSchema(q, Edge.IN);
+        List<Cte> out = new ArrayList<>();
+        String from = in(q, Edge.IN);
+        String orderBy;
+        List<Node.SortKey> keys = upstream(q);
+        if (!keys.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Node.SortKey k : keys) {
+                boolean isText = in.stream().anyMatch(x -> x.name().equals(k.field()) && x.type() == DataType.STRING);
+                String col = Sql.q(k.field());
+                parts.add((isText && !k.caseSensitive() ? "lower(" + col + ")" : col)
+                        + (k.ascending() ? " ASC NULLS FIRST" : " DESC NULLS LAST"));
+            }
+            orderBy = String.join(", ", parts);
+        } else {
+            Chain chain = rowByRowSource(q);
+            if (chain.source() != null && flavor.fileOrder() != null) {
+                // Spark: right after the scan, or after an earlier Add Sequence (one partition in its order).
+                String withPos = name + "_pos";
+                out.add(new Cte(withPos, "SELECT " + cols(in) + ", " + flavor.fileOrder() + " AS `__ktra_pos` FROM "
+                        + from));
+                from = Sql.q(withPos);
+                orderBy = "`__ktra_pos`";
+            } else if (chain.source() instanceof Node.RowGenerator && !chain.throughSequence() && !in.isEmpty()) {
+                // Generated rows are all the same, so any order numbers them as Kettle does.
+                orderBy = Sql.q(in.get(0).name());
+            } else {
+                throw new io.github.rmansoor.ktra.ir.PlanException(q.id() + ": Add Sequence numbers rows in the order "
+                        + "they arrive, which is not known here. Put a Sort Rows step before it"
+                        + (flavor.fileOrder() == null ? "" : ", or read the rows straight from one file")
+                        + " so the order is defined");
+            }
+        }
+        String rn = "ROW_NUMBER() OVER (ORDER BY " + orderBy + ")";
+        String value = "CAST(" + q.start() + " + MOD(" + rn + " - 1, " + q.cycle() + ") * " + q.increment()
+                + " AS BIGINT)";
+        out.add(new Cte(name, "SELECT " + cols(in) + ", " + value + " AS " + Sql.q(q.field()) + " FROM " + from));
+        return out;
+    }
+
+    /** The source a node reads through steps that keep the order of rows (null when another step is between). */
+    private record Chain(Node source, boolean throughSequence) {
+    }
+
+    private Chain rowByRowSource(Node n) {
+        Node cur = plan.node(plan.inputEdge(n.id(), Edge.IN).orElseThrow().from());
+        boolean throughSequence = false;
+        while (true) {
+            switch (cur) {
+                case Node.CsvSource c -> {
+                    return new Chain(c, throughSequence);
+                }
+                case Node.RowGenerator g -> {
+                    return new Chain(g, throughSequence);
+                }
+                case Node.Filter f -> cur = plan.node(plan.inputEdge(f.id(), Edge.IN).orElseThrow().from());
+                case Node.Select s -> cur = plan.node(plan.inputEdge(s.id(), Edge.IN).orElseThrow().from());
+                case Node.Calculator c -> cur = plan.node(plan.inputEdge(c.id(), Edge.IN).orElseThrow().from());
+                case Node.Rewrite r -> cur = plan.node(plan.inputEdge(r.id(), Edge.IN).orElseThrow().from());
+                case Node.Concat c -> cur = plan.node(plan.inputEdge(c.id(), Edge.IN).orElseThrow().from());
+                case Node.Sequence s -> {
+                    throughSequence = true;
+                    cur = plan.node(plan.inputEdge(s.id(), Edge.IN).orElseThrow().from());
+                }
+                default -> {
+                    return new Chain(null, throughSequence);
+                }
+            }
+        }
     }
 
     /**
@@ -416,6 +508,9 @@ final class Lowering {
                     out.add(k);
                 }
                 return out;
+            }
+            case Node.Sequence q -> {
+                return upstream(n);
             }
             case Node.GroupBy g -> {
                 List<Node.SortKey> in = upstream(n);

@@ -67,6 +67,17 @@ interface Flavor {
         return false;
     }
 
+    /** A FROM item with {@code rows} rows and one column {@code n}, never NULL (Row Generator). May add DDL to setup. */
+    String rowsFrom(String name, long rows, List<String> setup);
+
+    /**
+     * An expression that grows with the position of a row in its file, when the rows come straight from a file
+     * through steps that keep their order; null when the engine has none.
+     */
+    default String fileOrder() {
+        return null;
+    }
+
     /** The FROM item that reads a CSV file as all-text columns. May add DDL to {@code setup}. */
     String csvFrom(Node.CsvSource source, String viewName, List<String> setup);
 

@@ -191,6 +191,25 @@ class FlinkExamplesParityTest {
                 && e.getMessage().contains("--flink-functions"), e.getMessage());
     }
 
+    /** Generate Rows (datagen) and Add Sequence after Sort Rows, as PDI 10.1 numbers. */
+    @Test
+    void generatedRowsAndSortedSequencesMatchKettle() throws IOException {
+        run("sequence", "sequence.ktr");
+        for (String name : List.of("generated", "sorted")) {
+            assertEquals(sortedRows(rawBody(EXAMPLES.resolve("sequence").resolve("kettle").resolve(name + ".txt"))),
+                    sortedRows(rawActual("sequence", name)), name);
+        }
+    }
+
+    /** Flink has no order of a file's rows, so a sequence without Sort Rows is refused by name. */
+    @Test
+    void aSequenceInFileOrderIsRefusedOnFlink() {
+        io.github.rmansoor.ktra.ir.PlanException e = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.rmansoor.ktra.ir.PlanException.class, () -> run("sequence", "sequence_file.ktr"));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("First")
+                && e.getMessage().contains("Sort Rows"), e.getMessage());
+    }
+
     /** Field lengths, precisions and masks, as PDI 10.1 writes them (CWDI-429). */
     @Test
     void lengthsPrecisionsAndMasksAreWrittenAsKettleWritesThem() throws IOException {

@@ -14,21 +14,27 @@ PDI_HOME="${1:?usage: $0 /path/to/data-integration}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -x "$PDI_HOME/pan.sh" ] || { echo "No pan.sh in $PDI_HOME" >&2; exit 2; }
 
-EXAMPLES=(orders join clean route concat formats lines select)
+EXAMPLES=(orders join clean route concat formats lines select sequence)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0
 
 for name in "${EXAMPLES[@]}"; do
   dir="$ROOT/examples/$name"
-  ktr="$(ls "$dir"/*.ktr | head -1)"
   out="$WORK/$name"
   mkdir -p "$out"
   echo "== $name"
-  if ! "$PDI_HOME/pan.sh" -file="$ktr" -param:INPUT_DIR="$dir" -param:OUTPUT_DIR="$out" -level=Basic \
-      > "$WORK/$name.log" 2>&1; then
-    echo "   Pan failed. Last lines of its log:"
-    tail -20 "$WORK/$name.log" | sed 's/^/   /'
+  # Every transformation of the example, into one output folder.
+  ok=1
+  for ktr in "$dir"/*.ktr; do
+    if ! "$PDI_HOME/pan.sh" -file="$ktr" -param:INPUT_DIR="$dir" -param:OUTPUT_DIR="$out" -level=Basic \
+        > "$WORK/$name.log" 2>&1; then
+      echo "   Pan failed on $(basename "$ktr"). Last lines of its log:"
+      tail -20 "$WORK/$name.log" | sed 's/^/   /'
+      ok=0
+    fi
+  done
+  if [ "$ok" -eq 0 ]; then
     FAILED=1
     continue
   fi

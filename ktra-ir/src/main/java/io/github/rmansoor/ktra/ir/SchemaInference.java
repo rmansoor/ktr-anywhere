@@ -102,6 +102,23 @@ public final class SchemaInference {
             case Node.Select s -> {
                 return selectOutput(s, input(plan, node, Edge.IN, done));
             }
+            case Node.RowGenerator g -> {
+                List<Field> fields = new ArrayList<>();
+                for (Node.Calc calc : g.fields()) {
+                    fields.add(new Field(calc.field(), calc.type(), calc.length(), calc.precision(), calc.mask()));
+                }
+                requireDistinct(node.id(), fields);
+                return fields;
+            }
+            case Node.Sequence q -> {
+                List<Field> cur = new ArrayList<>(input(plan, node, Edge.IN, done));
+                if (cur.stream().anyMatch(f -> f.name().equals(q.field()))) {
+                    throw new PlanException(node.id() + ": the field '" + q.field() + "' already exists");
+                }
+                // PDI 10.1 gives the value an Integer with the Integer mask and no length.
+                cur.add(new Field(q.field(), DataType.INTEGER, null, 0, "####0;-####0"));
+                return cur;
+            }
             case Node.Calculator c -> {
                 List<Field> cur = new ArrayList<>(input(plan, node, Edge.IN, done));
                 for (Node.Calc calc : c.calcs()) {
