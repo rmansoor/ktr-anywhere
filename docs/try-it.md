@@ -88,6 +88,14 @@ mvn -B -Pspoon -Dpdi.home=$PDI verify -Dktra.it.host=$HOST -Dktra.it.warehouse=$
 
 ## 6. Install the plugin
 
+The short way, which also does step 5 (the build), saves your token path and a target, and checks the tool:
+
+```
+scripts/install.sh --pdi $PDI --target "Databricks spoon" --host $HOST --warehouse $WH --prompt-token
+```
+
+Add `--dry-run` first to see what it would do. The steps below are the same thing by hand.
+
 ```
 unzip -o ktra-spoon/target/ktra-spoon-plugin.zip -d $PDI/plugins
 ls $PDI/plugins/ktra-spoon $PDI/plugins/ktra-spoon/cli

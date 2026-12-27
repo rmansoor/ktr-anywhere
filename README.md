@@ -175,7 +175,20 @@ output is a directory that new part files are added to, and a part file appears 
 
 The `ktra-spoon` plugin lets you pick a Databricks or Flink target as the run configuration in Spoon's Run dialog.
 
-**Install.** Build it against your PDI install, then unzip it into PDI's `plugins` folder:
+**Install with the script.** Close Spoon, then:
+
+```
+scripts/install.sh --pdi /path/to/data-integration --target "Databricks prod" \
+  --host https://dbc-....cloud.databricks.com --warehouse WAREHOUSE_ID --prompt-token
+```
+
+It checks Java 21, Maven and the PDI folder, builds the plugin against the jars of your PDI, backs up and replaces an
+older ktra plugin, installs the command line tool at `~/.ktra/bin/ktra`, keeps the token in a file only you can read
+(`--prompt-token` asks for it, hidden; it never goes on a command line), saves the run target, and checks that the tool
+works. `--dry-run` shows the steps without doing them, `--zip FILE` installs a plugin you built before, `--build-only`
+only builds, and `--uninstall` removes it again. For a Flink target use `--kind flink --gateway URL`.
+
+**Install by hand.** Build it against your PDI install, then unzip it into PDI's `plugins` folder:
 
 ```
 mvn -B -Pspoon -Dpdi.home=/path/to/data-integration verify
