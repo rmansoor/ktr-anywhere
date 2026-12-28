@@ -37,8 +37,8 @@ HTTP, sub-transformation mapping, JSON and XML input, unreadable XML, steps with
 
 | Set | Strict | Optimistic | Everything |
 |---|---|---|---|
-| PDI samples | 4% | 6% | 15% |
-| QA integration | 7% | 7% | 7% |
+| PDI samples | 6% | 6% | 15% |
+| QA integration | 7% | 7% | 9% |
 | QA production-like | 8% | 11% | 21% |
 | Open source | 2% | 15% | 17% |
 | Open source, "real" subset | 2% | 16% | 18% |
