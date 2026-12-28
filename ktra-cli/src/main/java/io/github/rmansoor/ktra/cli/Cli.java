@@ -38,6 +38,10 @@ public final class Cli {
 
             commands:
               check   Compile and print every diagnostic. Exit 1 when the transformation cannot run.
+              corpus  How much of a folder of transformations ktra can run, and what blocks the rest:
+                        ktra corpus DIR [--tsv FILE] [--top N] [--cannot REGEX]
+                      Compiles every .ktr under DIR and runs nothing. --cannot names blockers that can never be
+                      removed (such as "JavaScript|Java"), so the list of what to build next skips them.
               plan    Print the engine-neutral plan as JSON.
               sql     Print the Spark SQL. Option: --dialect databricks (default) | spark
               run     Run on a Databricks SQL warehouse (serverless works), or with --target flink on a Flink
@@ -131,6 +135,9 @@ public final class Cli {
         }
         if (args.length >= 1 && args[0].equals("target")) {
             return targetCommand(args);
+        }
+        if (args.length >= 1 && args[0].equals("corpus")) {
+            return corpusCommand(args);
         }
         if (args.length < 2) {
             err.print(USAGE);
@@ -540,6 +547,51 @@ public final class Cli {
                         throw new java.io.UncheckedIOException(e);
                     }
                 }, "true".equalsIgnoreCase(opts.get("allow-insecure-http")));
+    }
+
+    /** {@code corpus DIR}: the score of a folder of transformations. Runs nothing. */
+    private int corpusCommand(String[] args) {
+        if (args.length < 2 || args[1].startsWith("--")) {
+            err.print(USAGE);
+            return 2;
+        }
+        Map<String, String> opts = new LinkedHashMap<>();
+        for (int i = 2; i < args.length; i++) {
+            if (args[i].startsWith("--") && i + 1 < args.length) {
+                opts.put(args[i].substring(2), args[++i]);
+            } else {
+                err.println("Unexpected argument: " + args[i]);
+                return 2;
+            }
+        }
+        Path dir = Path.of(args[1]);
+        if (!java.nio.file.Files.isDirectory(dir)) {
+            err.println("Not a folder: " + dir);
+            return 2;
+        }
+        try {
+            int top = Integer.parseInt(opts.getOrDefault("top", "15"));
+            java.util.regex.Pattern cannot = opts.containsKey("cannot")
+                    ? java.util.regex.Pattern.compile(opts.get("cannot")) : null;
+            List<Corpus.FileResult> results = Corpus.analyzeAll(dir);
+            if (results.isEmpty()) {
+                err.println("No .ktr files under " + dir);
+                return 1;
+            }
+            Corpus.print(out, dir, results, cannot, top);
+            if (opts.containsKey("tsv")) {
+                Corpus.writeTsv(Path.of(opts.get("tsv")), results);
+                out.println();
+                out.println("One line per file: " + opts.get("tsv"));
+            }
+            return 0;
+        } catch (NumberFormatException | java.util.regex.PatternSyntaxException e) {
+            err.println("Bad option: " + e.getMessage());
+            return 2;
+        } catch (java.io.IOException e) {
+            err.println("Cannot read " + dir + ": " + e.getMessage());
+            return 1;
+        }
     }
 
     /** {@code jobs} and {@code stop JOBID}: they take no transformation file. */

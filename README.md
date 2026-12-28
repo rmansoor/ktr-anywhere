@@ -42,6 +42,11 @@ So "run unchanged `.ktr` files" is true for the supported steps and options and 
 tells you before a run which file is outside them. To count a folder of your own, run `ktra check` over it and look at
 the `ERROR` lines; this number is the one to watch, not the list of steps.
 
+A larger measurement is in [docs/corpus-report.md](docs/corpus-report.md): 0 of 189 PDI samples, 0 of 150 QA files,
+0 of 62 production-like QA files and 0 of 2,412 open-source files compile today. With the five best removable
+blockers gone, coverage would be 2% to 21%, below the 40% bar for a general push-down compiler. Run it on your own
+folder with `ktra corpus DIR`.
+
 ## Quick start
 
 Step by step, including Databricks and Spoon: [docs/try-it.md](docs/try-it.md).

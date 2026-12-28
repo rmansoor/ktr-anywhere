@@ -546,6 +546,28 @@ class KtrCompilerTest {
     }
 
     @Test
+    void tableOutputKeepsKettlesDefaultForTablenameInTableAndRefusesTablenameInField() throws IOException {
+        String base = java.nio.file.Files.readString(EXAMPLES.resolve("table/table.ktr"));
+        SchemaSidecar saved = SchemaSidecar.load(EXAMPLES.resolve("table/table.ktra.json"));
+        // Kettle's default for tablename_in_table is Y and it only matters when tablename_in_field is Y.
+        String defaultY = base.replace("<tablename_in_table>N", "<tablename_in_table>Y");
+        assertTrue(KtrCompiler.compile(new ByteArrayInputStream(defaultY.getBytes(StandardCharsets.UTF_8)), "t",
+                Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
+                .noneMatch(d -> d.severity() == Diagnostic.Severity.ERROR));
+        String inField = base.replace("<tablename_in_field>N", "<tablename_in_field>Y");
+        assertTrue(KtrCompiler.compile(new ByteArrayInputStream(inField.getBytes(StandardCharsets.UTF_8)), "t",
+                Map.of(), new CompileOptions(saved, false)).diagnostics().stream()
+                .anyMatch(d -> d.message().contains("tablename_in_field")));
+    }
+
+    @Test
+    void calculatorCopiesAFieldWithKettlesCodeCopyField() {
+        String body = "<calculation><field_name>c</field_name><calc_type>COPY_FIELD</calc_type><field_a>k</field_a>"
+                + "<field_b/><field_c/><value_type>String</value_type><remove>N</remove></calculation>";
+        assertTrue(errorsOf("S", "Calculator", body).stream().noneMatch(d -> d.message().contains("COPY_FIELD")));
+    }
+
+    @Test
     void kafkaExampleInlinesTheSubTransformationAndStartsHopsFromItsResultStep() throws IOException {
         CompileResult r = KtrCompiler.compile(EXAMPLES.resolve("kafka/kafka.ktr"), Map.of());
         assertFalse(r.hasErrors(), r.diagnostics().toString());

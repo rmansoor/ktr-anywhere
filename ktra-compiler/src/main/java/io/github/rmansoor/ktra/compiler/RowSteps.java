@@ -129,7 +129,7 @@ final class RowSteps {
                 return new Expr.Bin(Expr.BinOp.MUL, new Expr.Col(a), new Expr.Col(b));
             case "DIVIDE":
                 return new Expr.Bin(Expr.BinOp.DIV, new Expr.Col(a), new Expr.Col(b));
-            case "COPY_OF_FIELD":
+            case "COPY_FIELD":
                 return new Expr.Col(a);
             case "ABS":
                 return new Expr.Call(Expr.Fn.ABS, List.of(new Expr.Col(a)));

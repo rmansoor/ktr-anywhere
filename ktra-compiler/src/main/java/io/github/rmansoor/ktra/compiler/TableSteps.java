@@ -153,7 +153,7 @@ final class TableSteps {
     static Node tableOutput(Ctx c, KtrCompiler.StepInfo s) {
         Element el = s.el();
         boolean ok = connectionOk(c, s);
-        String[] refused = {"partitioning_enabled", "tablename_in_field", "tablename_in_table", "ignore_errors",
+        String[] refused = {"partitioning_enabled", "tablename_in_field", "ignore_errors",
                 "return_keys"};
         for (String flag : refused) {
             if (Xml.yes(el, flag)) {
